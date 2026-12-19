@@ -43,6 +43,12 @@ def evaluate(
         args = json.loads(args)
     if not isinstance(args, dict):
         return deny(agent)
+    args = {
+        k: shlex.join(v)
+        if isinstance(v, list) and all(isinstance(item, str) for item in v)
+        else v
+        for k, v in args.items()
+    }
     command = " ".join(
         v
         for k, v in args.items()

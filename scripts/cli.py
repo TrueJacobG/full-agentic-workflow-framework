@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from .discovery import survey
-from .install import SKILLS, apply, digest, doctor, plan, restore, write
+from .install import SKILLS, apply, approved, digest, doctor, plan, restore, write
 from .policy import AGENTS, protected, validate
 
 
@@ -55,14 +55,25 @@ def run(
         data = json.loads(source(repo, "local/profile.json"))
         validate(data)
         vaults = locations(data, "vaults")
+        previous = approved(home)
         private = locations(data, "private")
+        if previous:
+            validate(previous)
+            private += locations(previous, "private")
+        private += [p.resolve() for p in private]
         if any(
             not p.is_dir() or p.resolve() != p or protected(p, private) for p in vaults
         ):
             raise ValueError("Review vault paths")
         if action == "discover":
             roots = locations(data, "roots")
-            inventory = survey(roots, private + vaults + [repo])
+            inventory = survey(
+                roots,
+                private
+                + vaults
+                + [repo]
+                + (locations(previous, "vaults") if previous else []),
+            )
             print(len(inventory), "repositories. Source bodies excluded.")
             if commit and ask("Type APPLY to save the private inventory: ") == "APPLY":
                 write(local / "repositories.json", json.dumps(inventory, indent=2))

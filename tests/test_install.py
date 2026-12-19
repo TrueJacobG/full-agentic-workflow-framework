@@ -55,6 +55,9 @@ def test_race(tmp_path: Path) -> None:
 def test_failure_rolls_back(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     a = tmp_path / ".claude/CLAUDE.md"
     b = tmp_path / ".codex/AGENTS.md"
+    a.parent.mkdir()
+    a.write_text("before")
+    a.chmod(0o640)
     real = Path.replace
 
     def fail(self: Path, target: Path) -> Path:
@@ -65,7 +68,8 @@ def test_failure_rolls_back(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     monkeypatch.setattr(Path, "replace", fail)
     with pytest.raises(OSError):
         apply(tmp_path, plan(tmp_path, {a: "a", b: "b"}, "replace"))
-    assert not a.exists()
+    assert a.read_text() == "before"
+    assert a.stat().st_mode & 0o777 == 0o640
 
 
 def test_refuse_redirect(tmp_path: Path) -> None:

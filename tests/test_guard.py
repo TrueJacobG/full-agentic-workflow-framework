@@ -73,3 +73,9 @@ def test_notes_about_git_are_allowed() -> None:
         {"tool_name": "Bash", "tool_input": {"command": "git 'commit'"}},
         profile,
     )
+
+
+def test_argv() -> None:
+    p = json.loads(Path("profile.example.json").read_text())
+    p["permissions"]["git.commit"] = "block"
+    assert evaluate("codex", {"tool_input": {"cmd": ["git", "commit"]}}, p)

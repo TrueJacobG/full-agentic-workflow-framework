@@ -183,6 +183,7 @@ def apply(
     if snapshot.resolve() != snapshot:
         raise ValueError("Unsafe backup path")
     modes: dict[Path, int] = {}
+    previous_modes: dict[Path, int] = {}
     for path in changes:
         check(home, path)
         if read(path) != changes.before[path]:
@@ -199,6 +200,7 @@ def apply(
             if old is not None and not path.is_symlink()
             else 0o600
         )
+        previous_modes[path] = mode
         if old is not None:
             write(target, old, backup=True)
         if remove and path in remove:
@@ -228,6 +230,8 @@ def apply(
     except OSError:
         for path in reversed(written):
             write(path, changes.before[path])
+            if path.exists() and not path.is_symlink():
+                path.chmod(previous_modes[path])
         raise
     if snapshot.is_dir():
         write(snapshot / ".ff-snapshot", run)

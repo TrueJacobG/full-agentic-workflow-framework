@@ -63,12 +63,24 @@ def test_candidate_does_not_change_guard(tmp_path: Path) -> None:
     (repo / "core/session.md").write_text("rules")
     (repo / "local").mkdir()
     data = json.loads(Path("profile.example.json").read_text())
-    data.update(skills=[], agents=["codex"])
+    protected = home / "forbidden"
+    (protected / ".git").mkdir(parents=True)
+    alias = home / "alias"
+    alias.symlink_to(protected)
+    data.update(skills=[], agents=["codex"], roots=[str(home)], private=[str(alias)])
     data["permissions"]["git.commit"] = "block"
     file = repo / "local/profile.json"
     file.write_text(json.dumps(data))
     run(repo, home, "install", True, lambda q: "APPLY")
+    data["private"] = []
     data["permissions"]["git.commit"] = "allow"
     file.write_text(json.dumps(data))
     run(repo, home, "update", True, lambda q: "no")
     assert approved(home)["permissions"]["git.commit"] == "block"
+
+    run(repo, home, "discover", True, lambda q: "APPLY")
+    assert json.loads((repo / "local/repositories.json").read_text()) == {}
+    data["vaults"] = [str(protected)]
+    file.write_text(json.dumps(data))
+    with pytest.raises(ValueError):
+        run(repo, home, "update", False)
