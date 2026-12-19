@@ -21,10 +21,10 @@ Review the source and follow core/onboarding.md for every selected installed cli
 Ask before inspecting private paths or changing anything. Stop at the migration preview until I approve.
 ```
 
-If you already have a trusted clone, start from its root. A single command checks which supported CLIs are on PATH.
+If you already have a trusted clone, start from its root. Start the interactive setup below. It detects CLIs on PATH and asks before saving a private draft. Existing configurations stay in place until you approve installation.
 
 ```sh
-python3 -m scripts.cli detect
+python3 -m scripts.cli configure --apply
 ```
 
 ## What changes on your Mac?
@@ -32,7 +32,7 @@ python3 -m scripts.cli detect
 | Python handles | Your agent guides you through |
 | --- | --- |
 | Finding repositories without reading source bodies | Learning how each codebase is structured and tested |
-| Previewing and installing instruction files and eight skills | Choosing integrations, resolving conflicts and configuring native permissions |
+| Previewing instructions, 18 optional FF skills and new hook files | Choosing among 28 integrations, resolving conflicts and verifying native permissions |
 | Backing up managed files and checking for drift | Verifying fresh sessions and recovering manual settings |
 
 The installer uses the Python standard library. Selecting a service doesn't connect an account. Test real restrictions in each client before using it for work.
@@ -44,7 +44,7 @@ The installer uses the Python standard library. Selecting a service doesn't conn
 | [Task workflow](core/workflow.md) | When to run a quick check, plan a feature or isolate work in a Git worktree |
 | [Engineering standards](standards/engineering.md) | Selectable conventions for seven languages and their tools |
 | [Integration packs](integrations/catalog.md) | Setup, permissions, verification and removal for individual services |
-| [Upstream skills](dependencies/README.md) | Review pinned sources and choose which skills to trust |
+| [Upstream skills](dependencies/README.md) | Review [41 pinned skill choices](dependencies/catalog.md) and choose which to trust |
 | [Private profile](profile.example.json) | Start with a machine-specific set of choices |
 
 ## Everyday use
@@ -57,26 +57,34 @@ The installer uses the Python standard library. Selecting a service doesn't conn
 | Continue a task | Recheck the latest private note against current sources |
 | Audit this module | Prioritize findings, then offer a PR or a specification with tasks |
 
-Use ff-help for levels and controls, ff-personalize for local extensions, ff-memory for current notes and ff-audit for focused reviews. No daemon, scheduled local scan or usage telemetry.
+Use [ff-design](skills/ff-design/SKILL.md) for visual critique and [ff-writing](skills/ff-writing/SKILL.md) for prose. These are separate unslop passes. Use ff-help for levels and controls, ff-personalize for local extensions, ff-memory for current notes and ff-audit for focused reviews. No daemon, scheduled local scan or usage telemetry.
 
 ## Commands and private state
 
-Run commands in the trusted checkout. Inspect the example before copying. Keep local/ private even though Git ignores it. Never store credentials there.
+Run commands in the trusted checkout. If you skipped the interactive draft, inspect the example before copying. Keep local/ private even though Git ignores it. Never store credentials there.
 
 ```sh
 mkdir -m 700 local
 cp -n profile.example.json local/profile.json
 ```
 
-After editing the profile, preview discovery and installation. Add `--apply` to an individual command to request a write. It asks for `APPLY` interactively. The discovery script skips hidden directories, generated directories, linked folders, vaults, private directories and the framework itself. Source evaluation is a separate guided step.
+Review the draft privately. Select individual skill IDs, protected paths and exceptions. Use [onboarding](core/onboarding.md) to review employer restrictions, existing files and individual conflicts.
+
+Preview discovery, pack routes and source downloads. Run discovery with consent to save the inventory. If you selected upstream skills, stage and inspect each publisher before previewing install. Add `--apply` to an individual command to request a write. It asks for `APPLY` interactively. The discovery script skips hidden directories, generated directories, linked folders, vaults, private directories and the framework itself. Source evaluation is a separate guided step.
 
 ```sh
 python3 -m scripts.cli discover
+python3 -m scripts.cli packs
+python3 -m scripts.cli stage
+python3 -m scripts.cli stage --apply
 python3 -m scripts.cli install
+python3 -m scripts.cli install --apply
 python3 -m scripts.cli doctor
 ```
 
-The preview lists paths and operations. Integrate preserves existing regular instruction text and refuses collisions with skills or links. Resolve conflicts first. Replace can replace selected symlinks without reading their targets. Backups preserve the link itself. Keep its original target. Changes to managed files outside FF stop automatic updates. Deselecting a client or skill proposes restoring its original files. Doctor checks file drift, availability and pending changes. Use ff-doctor for the broader guided checks.
+The preview lists paths, operations and changes to the applied policy. Declining a conflict cancels the batch. Review the [hook formats](agents/hooks.md) and [security limits](security/README.md) before enabling hooks. Existing hook settings require manual reconciliation. Use `python3 -m scripts.cli policy` privately to check active restrictions. Keep its output off public tickets and logs.
+
+Integrate preserves existing regular instruction text and refuses collisions with skills or links. Resolve conflicts first. Replace can replace selected symlinks without reading their targets. Backups preserve the link itself. Keep its original target. Changes to managed files outside FF stop automatic updates. Deselecting a client or skill proposes restoring its original files. Doctor checks file drift, availability and pending changes. Use ff-doctor for the broader guided checks.
 
 ## Updates and recovery
 

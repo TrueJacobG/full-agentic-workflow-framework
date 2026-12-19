@@ -44,3 +44,9 @@ Filter verbose output to decisive evidence. Delegate only independent work with 
 ## Routing
 
 Use only selected skills. For a bug run ff-investigate before ff-plan. For research use ff-research. For a meaningful change use ff-plan, implement against agreed boundaries and run ff-review. For UI work run ff-web before choosing platform features and ff-design before and after implementation. Run ff-writing on prose, commits, PRs and documentation. Use ff-pr for delivery, ff-release-notes for release copy and ff-handoff for cross-session work. Keep equivalent third-party skills subordinate to the same approval boundaries. If an explicitly requested skill is absent, consult the approved private index or pinned catalog and report missing capabilities. Never install an alternative silently.
+
+## Task commands
+
+From the FF root preview `python3 -m scripts.tasks workspace ABC-123 --repo /absolute/checkout --base main`. Substitute the approved ticket or slug and verified local base branch. Pass `--busy` when another session owns a clean checkout. Set repo_worktrees in the private profile to override the machine default by absolute repository path, for example `{"/workspace/service":"direct"}`. Review the plan before substituting `start` for `workspace`. It prompts before switching or creating a checkout. Isolation requires Git to ignore .worktrees in that repository.
+
+Use `finish` with the same arguments only after confirming integration and exclusive ownership. It checks FF ownership, ancestry and local files before non-forced removal. It leaves branches intact. Squash merges may need manual verification because the branch tip is outside the base history. For notes follow [ff-memory](../skills/ff-memory/SKILL.md).
