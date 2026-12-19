@@ -1,0 +1,53 @@
+import json
+from pathlib import Path
+
+import pytest
+
+from scripts.cli import run
+
+
+def test_full_cycle(tmp_path: Path) -> None:
+    repo = tmp_path / "ff"
+    home = tmp_path / "home"
+    home.mkdir()
+    (repo / "local").mkdir(parents=True)
+    (repo / "core").mkdir()
+    (repo / "core/session.md").write_text("rules")
+    (repo / "skills/ff-help").mkdir(parents=True)
+    (repo / "skills/ff-help/SKILL.md").write_text("guide")
+    data = json.loads(Path("profile.example.json").read_text())
+    data.update(
+        skills=["ff-help"],
+        agents=["codex", "claude", "copilot", "agy"],
+        roots=[str(home)],
+    )
+    (repo / "local/profile.json").write_text(json.dumps(data))
+    assert run(repo, home, "discover", False) == 0
+    assert run(repo, home, "install", False) == 0
+    assert not (home / ".codex").exists()
+    assert run(repo, home, "install", True, lambda q: "APPLY") == 0
+    assert (home / ".claude/skills/ff-help/SKILL.md").read_text() == "guide"
+    assert run(repo, home, "doctor", False) == 0
+    assert run(repo, home, "update", True) == 0
+    data["skills"] = []
+    (repo / "local/profile.json").write_text(json.dumps(data))
+    assert run(repo, home, "doctor", False) == 1
+    assert run(repo, home, "update", True, lambda q: "APPLY") == 0
+    assert not (home / ".claude/skills/ff-help/SKILL.md").exists()
+    assert run(repo, home, "uninstall", True, lambda q: "APPLY") == 0
+    assert not (home / ".codex/AGENTS.md").exists()
+
+
+def test_cli_detect(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from scripts.cli import main
+
+    monkeypatch.setattr("sys.argv", ["ff", "detect"])
+    assert main() == 0
+    assert "CLI commands" in capsys.readouterr().out
+
+
+def test_missing_profile(tmp_path: Path) -> None:
+    with pytest.raises(ValueError):
+        run(tmp_path, tmp_path, "install", True)

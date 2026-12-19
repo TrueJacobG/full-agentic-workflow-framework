@@ -72,3 +72,13 @@ def test_refuse_redirect(tmp_path: Path) -> None:
     (tmp_path / ".claude").symlink_to(tmp_path / "elsewhere")
     with pytest.raises(ValueError):
         plan(tmp_path, {tmp_path / ".claude/CLAUDE.md": "x"}, "replace")
+
+
+def test_rotation(tmp_path: Path) -> None:
+    dest = tmp_path / ".codex/AGENTS.md"
+    dest.parent.mkdir()
+    dest.write_text("original")
+    for i in range(8):
+        apply(tmp_path, plan(tmp_path, {dest: str(i)}, "replace"))
+    assert len(list((tmp_path / ".ff-backups/updates").iterdir())) == 5
+    assert restore(tmp_path)[dest] == "original"

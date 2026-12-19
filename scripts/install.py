@@ -198,3 +198,24 @@ def apply(home: Path, changes: Changes, remove: set[Path] | None = None) -> None
         for path in reversed(written):
             write(path, changes.before[path])
         raise
+    if snapshot.is_dir():
+        write(snapshot / ".ff-snapshot", run)
+        rotate(snapshot.parent)
+
+
+def rotate(folder: Path) -> None:
+    import shutil
+
+    runs = []
+    for path in folder.iterdir():
+        marker = path / ".ff-snapshot"
+        if (
+            len(path.name) == 32
+            and path.resolve() == path
+            and marker.is_file()
+            and not marker.is_symlink()
+            and marker.read_text() == path.name
+        ):
+            runs.append(path)
+    for outdated in sorted(runs, key=lambda p: p.stat().st_mtime_ns)[:-5]:
+        shutil.rmtree(outdated)
