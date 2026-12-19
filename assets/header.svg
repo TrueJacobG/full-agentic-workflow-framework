@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 264" width="1080" height="264" role="img" aria-labelledby="title description">
+  <title id="title">Full Framework</title>
+  <desc id="description">Full Agentic Workflow Framework. Four paths converge into one.</desc>
+  <defs>
+    <pattern id="grid" width="22" height="22" patternUnits="userSpaceOnUse">
+      <circle cx="11" cy="11" r="1.1" fill="#26504c"/>
+    </pattern>
+    <linearGradient id="fade">
+      <stop stop-color="#0b181b"/>
+      <stop offset="1" stop-color="#0b181b" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect width="1080" height="264" rx="24" fill="#0b181b"/>
+  <path fill="url(#grid)" d="M638 0H1060V264H638Z"/>
+  <path fill="url(#fade)" d="M638 0H810V264H638Z"/>
+  <g fill="none" stroke="#52e5b3" stroke-width="4" stroke-linecap="round">
+    <path d="M810 66H843Q854 66 862 74L912 124Q920 132 931 132H1020"/>
+    <path d="M810 198H843Q854 198 862 190L912 140Q920 132 931 132"/>
+    <path d="M766 110H838L882 154H946L968 132" opacity=".52"/>
+    <path d="M766 154H838L882 110H946L968 132" opacity=".52"/>
+  </g>
+  <g fill="#0b181b" stroke="#51e5b3" stroke-width="4">
+    <circle cx="810" cy="66" r="6"/><circle cx="810" cy="198" r="6"/>
+    <circle cx="766" cy="110" r="6"/><circle cx="766" cy="154" r="6"/>
+    <circle cx="1020" cy="132" r="7" fill="#51e5b3"/>
+  </g>
+  <g transform="translate(66 86) scale(1.3) skewX(-12)">
+    <path d="M8 0H53V16H25V28H47V44H25V62L8 72Z" fill="#effbf6"/>
+    <path d="M59 0H104V16H76V28H98V44H76V62L59 72Z" fill="#51e5b3"/>
+  </g>
+  <text x="231" y="139" fill="#effbf6" font-family="Helvetica Neue,Arial,sans-serif" font-size="66" font-weight="700" letter-spacing="-2.5">Full Framework</text>
+  <text x="234" y="177" fill="#97d7c6" font-family="Menlo,monospace" font-size="19" letter-spacing=".8">Full Agentic Workflow Framework</text>
+</svg>
