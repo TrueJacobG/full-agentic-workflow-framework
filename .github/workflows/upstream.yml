@@ -1,0 +1,41 @@
+name: Review upstream revisions
+on:
+  schedule:
+    - cron: '17 6 * * 1'
+permissions:
+  contents: write
+  pull-requests: write
+jobs:
+  propose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Resolve approved publishers without executing their code
+        run: |
+          python3 - <<'PY'
+          import json, pathlib, re, urllib.request
+          path = pathlib.Path("dependencies/pins.json")
+          pins = json.loads(path.read_text())
+          for repo in pins:
+              if not re.fullmatch(r"[\w.-]+/[\w.-]+", repo):
+                  raise ValueError("Invalid source")
+              with urllib.request.urlopen(f"https://api.github.com/repos/{repo}/commits/HEAD", timeout=20) as res:
+                  revision = json.load(res)["sha"]
+              if not re.fullmatch(r"[0-9a-f]{40}", revision):
+                  raise ValueError("Invalid revision")
+              pins[repo] = revision
+          path.write_text(json.dumps(pins, indent=2, sort_keys=True) + "\n")
+          PY
+      - name: Propose review without installing updates
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git diff --quiet -- dependencies/pins.json && exit 0
+          if [ -n "$(gh pr list --state open --search 'in:title "chore: review upstream pins"' --json number --jq '.[].number')" ]; then exit 0; fi
+          git switch -c "chore/upstream-$GITHUB_RUN_ID"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add dependencies/pins.json
+          git commit -m 'chore: review upstream pins' -m 'Offer new revisions for trust and compatibility review before adoption.'
+          git push origin "HEAD:refs/heads/chore/upstream-$GITHUB_RUN_ID"
+          gh pr create --title 'chore: review upstream pins' --body 'Review licenses, hooks, scripts and permission changes before accepting. No local installation is updated.'
