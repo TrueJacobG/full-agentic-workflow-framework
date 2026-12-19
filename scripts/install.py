@@ -1,12 +1,13 @@
 import hashlib
 import json
 import os
+import re
 import tempfile
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
-from .policy import AGENTS
+from .policy import AGENTS, HOOKS
 
 START = "<!-- Full Framework managed -->"
 END = "<!-- End Full Framework -->"
@@ -42,12 +43,23 @@ def digest(value: str | None) -> str:
 
 def check(home: Path, path: Path) -> None:
     rel = path.relative_to(home)
-    if str(rel) not in AGENTS.values() and not (
-        len(rel.parts) == 4
-        and rel.parts[0] in (".agents", ".claude")
+    extension = (
+        len(rel.parts) == 3
+        and rel.parts[0] in {".agents", ".claude"}
         and rel.parts[1] == "skills"
-        and rel.parts[2] in SKILLS
-        and rel.name == "SKILL.md"
+        and re.fullmatch("[a-z0-9-]+", rel.name)
+    )
+    if (
+        not extension
+        and str(rel) not in HOOKS.values()
+        and str(rel) not in AGENTS.values()
+        and not (
+            len(rel.parts) == 4
+            and rel.parts[0] in (".agents", ".claude")
+            and rel.parts[1] == "skills"
+            and rel.parts[2] in SKILLS
+            and rel.name == "SKILL.md"
+        )
     ):
         raise ValueError("Unmanaged destination")
     if path.parent.resolve() != path.parent:
@@ -125,8 +137,21 @@ def plan(home: Path, wanted: dict[Path, str], mode: str) -> Changes:
     result = Changes()
     for path, body in wanted.items():
         check(home, path)
+        rel = str(path.relative_to(home))
+        entry = managed.get(rel)
+        if rel in HOOKS.values() or body.startswith(LINK):
+            if not entry and (path.exists() or path.is_symlink()):
+                raise ValueError(
+                    "Existing hooks or skill require manual reconciliation"
+                )
+            old = read(path)
+            if entry and digest(old) != entry["expected"]:
+                raise ValueError("Local edits detected")
+            if old != body:
+                result[path] = body
+                result.before[path] = old
+            continue
         old = read(path)
-        entry = managed.get(str(path.relative_to(home)))
         if entry and digest(old) != entry["expected"]:
             raise ValueError("Local edits detected. Reconcile drift before updating.")
         skill = path.name == "SKILL.md"

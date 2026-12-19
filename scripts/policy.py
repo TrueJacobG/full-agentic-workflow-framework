@@ -2,6 +2,12 @@ import re
 from pathlib import Path
 from typing import Any
 
+HOOKS = {
+    "claude": ".claude/settings.json",
+    "codex": ".codex/hooks.json",
+    "copilot": ".copilot/hooks/ff.json",
+    "agy": ".gemini/config/hooks.json",
+}
 AGENTS = {
     "claude": ".claude/CLAUDE.md",
     "codex": ".codex/AGENTS.md",
@@ -90,7 +96,11 @@ def validate(data: dict[str, Any]) -> None:
         "packs",
         "skills",
     }
-    if not isinstance(data, dict) or set(data) != set(choices) | arrays | {
+    if not isinstance(data, dict) or set(data) - {
+        "hooks",
+        "upstream",
+        "browser",
+    } != set(choices) | arrays | {
         "permissions",
         "pattern",
     }:
@@ -98,13 +108,17 @@ def validate(data: dict[str, Any]) -> None:
     for key, options in choices.items():
         if data[key] not in options:
             raise ValueError("Invalid " + key)
-    for key in arrays:
+    for key in arrays | (set(data) & {"hooks", "upstream"}):
         if not isinstance(data[key], list) or not all(
             isinstance(s, str) and s.strip() and s.isprintable() for s in data[key]
         ):
             raise ValueError("Invalid " + key)
     if not data["agents"] or set(data["agents"]) - AGENTS.keys():
         raise ValueError("Select supported agents")
+    if set(data.get("hooks", [])) - set(data["agents"]):
+        raise ValueError("Select hooks only on active clients")
+    if data.get("browser", "none") not in {"none", "chrome", "brave"}:
+        raise ValueError("Unknown browser")
     for k in ["roots", "vaults", "private", "exceptions"]:
         if not all(
             Path(s).expanduser().is_absolute()

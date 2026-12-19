@@ -9,7 +9,8 @@ from pathlib import Path
 from typing import Any
 
 from .discovery import survey
-from .install import SKILLS, apply, approved, digest, doctor, plan, restore, write
+from .extensions import fetch, registrations, selected, verify
+from .install import LINK, SKILLS, apply, approved, digest, doctor, plan, restore, write
 from .policy import AGENTS, protected, validate
 
 
@@ -30,10 +31,15 @@ def render(repo: Path, home: Path, data: dict[str, Any]) -> dict[Path, str]:
         json.dumps(data, sort_keys=True)
     )
     instructions += "\n" + json.dumps(data, sort_keys=True)
-    wanted = {}
+    wanted = registrations(repo, home, data.get("hooks", []))
+    upstream = {
+        k: verify(repo, v) for k, v in selected(repo, data.get("upstream", [])).items()
+    }
     for agent in data["agents"]:
         wanted[home / AGENTS[agent]] = instructions
         folder = ".claude" if agent == "claude" else ".agents"
+        for name, path in upstream.items():
+            wanted[home / folder / "skills" / name] = LINK + str(path)
         for skill in data["skills"]:
             name = "skills/" + skill + "/SKILL.md"
             wanted[home / folder / name] = source(repo, name)
@@ -54,6 +60,19 @@ def run(
     else:
         data = json.loads(source(repo, "local/profile.json"))
         validate(data)
+        if action == "stage":
+            upstreams = selected(repo, data.get("upstream", []))
+            for publisher, revision in sorted(
+                {(o, r) for o, _, r in upstreams.values()}
+            ):
+                print(publisher, revision)
+                if (
+                    commit
+                    and ask("Type APPLY to fetch this pinned source for inspection: ")
+                    == "APPLY"
+                ):
+                    fetch(repo, publisher, revision)
+            return 0
         vaults = locations(data, "vaults")
         previous = approved(home)
         private = locations(data, "private")
@@ -122,7 +141,15 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument(
         "action",
-        choices=["detect", "discover", "install", "update", "doctor", "uninstall"],
+        choices=[
+            "stage",
+            "detect",
+            "discover",
+            "install",
+            "update",
+            "doctor",
+            "uninstall",
+        ],
     )
     parser.add_argument("--apply", action="store_true")
     args = parser.parse_args()
