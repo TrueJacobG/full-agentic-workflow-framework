@@ -122,6 +122,17 @@ def inspect_event(
     level = (
         decision(policy, action) if action in policy or "tool" in policy else "allow"
     )
+    bound = re.fullmatch(r"mcp__ff-([a-z0-9-]+)__(.+)", tool)
+    if bound:
+        pack, operation = bound.groups()
+        key = pack + "." + operation
+        if pack not in profile["packs"] or key not in policy:
+            return deny(agent)
+        provider = decision(policy, key)
+        if provider == "block":
+            return deny(agent)
+        if provider == "ask":
+            level = "ask"
     if level == "block":
         return deny(agent)
     base = Path(event.get("cwd", str(Path.cwd())))

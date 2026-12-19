@@ -63,3 +63,16 @@ def test_bundles() -> None:
     data["packs"] = ["unknown"]
     with pytest.raises(ValueError):
         check_choices(Path.cwd(), data)
+
+
+def test_off_and_partial(tmp_path: Path) -> None:
+    repo = Path.cwd()
+    data = json.loads(Path("profile.example.json").read_text())
+    data.update(
+        packs=["github"], permissions={"github": "block", "github.view": "allow"}
+    )
+    assert connections(repo, data)["github"]["review_routes"] == {}
+    assert connections(repo, data)["github"]["permissions"]["view"] == "block"
+    data.update(packs=["obsidian"], standards=["not-a-section"])
+    with pytest.raises(ValueError):
+        check_choices(repo, data)

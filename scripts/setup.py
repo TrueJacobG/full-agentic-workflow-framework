@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from .extensions import selected
-from .policy import AGENTS, validate
+from .policy import AGENTS, decision, validate
 
 Ask = Callable[[str], str]
 
@@ -57,7 +57,9 @@ def check_choices(repo: Path, data: dict[str, Any]) -> None:
     requested = set(data["standards"]) - {"recommended"}
     if requested:
         ids = re.findall(
-            "^## ([a-z0-9-]+)", (repo / "standards/engineering.md").read_text(), re.MULTILINE
+            "^## ([a-z0-9-]+)",
+            (repo / "standards/engineering.md").read_text(),
+            re.MULTILINE,
         )
         if requested - set(ids):
             raise ValueError("Unknown standard")
@@ -70,7 +72,9 @@ def connections(repo: Path, data: dict[str, Any]) -> dict[str, Any]:
     for key in data["packs"]:
         cli, reads, writes, url, skills = packs(repo)[key]
         actions = {
-            op: data["permissions"].get(key + "." + op, "block")
+            op: decision(data["permissions"], key + "." + op)
+            if key + "." + op in data["permissions"]
+            else "block"
             for op in (reads + " " + writes).split()
         }
         routes = {}
@@ -87,10 +91,13 @@ def connections(repo: Path, data: dict[str, Any]) -> dict[str, Any]:
                 routes[agent] = cli or "See integrations/catalog.md"
         result[key] = {
             "cli": cli,
+            "reference_endpoint": url,
             "installed": bool(cli and shutil.which(cli)),
             "suggested_skills": skills.split(),
             "permissions": actions,
-            "review_routes": routes,
+            "review_routes": routes
+            if any(v != "block" for v in actions.values())
+            else {},
         }
     return result
 

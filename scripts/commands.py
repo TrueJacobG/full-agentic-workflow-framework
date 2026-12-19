@@ -155,6 +155,52 @@ def action(tokens: list[str], cwd: Path, policy: dict[str, str], compound: bool)
                 return "block"
             if "volume" in args and {"rm", "prune"}.intersection(args):
                 return "block"
+            if any(k == "docker" or k.startswith("docker.") for k in policy):
+                op = next(
+                    (
+                        v
+                        for v in args
+                        if v
+                        in {
+                            "up",
+                            "start",
+                            "ps",
+                            "ls",
+                            "inspect",
+                            "down",
+                            "stop",
+                            "build",
+                            "rm",
+                        }
+                    ),
+                    "unknown",
+                )
+                verb = {
+                    "up": "start",
+                    "down": "stop",
+                    "ps": "list",
+                    "ls": "list",
+                    "rm": "delete",
+                }.get(op, op)
+                return configured(policy, "docker." + verb, "block")
+        pack = {
+            "phrase": "phrase",
+            "colima": "colima",
+            "maestro": "maestro",
+            "eas": "expo",
+            "stripe": "stripe",
+            "resend": "resend",
+            "neonctl": "neon",
+            "firebase": "firebase",
+            "cf": "cloudflare",
+            "wrangler": "cloudflare",
+            "obsidian": "obsidian",
+            "playwright": "playwright",
+        }.get(name)
+        if pack and any(k == pack or k.startswith(pack + ".") for k in policy):
+            return configured(
+                policy, pack + "." + (args[0] if args else "unknown"), "block"
+            )
         if name == "gh" and args:
             if args[0] in {"release", "secret", "issue", "repo", "api"} and (
                 len(args) < 2 or args[1] not in {"list", "view", "status"}
@@ -162,6 +208,8 @@ def action(tokens: list[str], cwd: Path, policy: dict[str, str], compound: bool)
                 return "block"
             if "--admin" in args:
                 return "block"
+            if args[0] == "run" and len(args) > 1:
+                return configured(policy, "actions." + args[1], "ask")
             if args[0] == "pr" and len(args) > 1:
                 return configured(
                     policy,

@@ -240,3 +240,33 @@ def test_feature_branch(tmp_path: Path) -> None:
             )
             == {}
         )
+
+
+@pytest.mark.parametrize(
+    "tool,expected",
+    [
+        ("mcp__ff-jira__create", "deny"),
+        ("mcp__ff-jira__view", "ok"),
+        ("mcp__ff-jira__mystery", "deny"),
+    ],
+)
+def test_native_tool_binding(tool: str, expected: str) -> None:
+    p = json.loads(Path("profile.example.json").read_text())
+    p.update(packs=["jira"], permissions={"jira.create": "block", "jira.view": "allow"})
+    output = evaluate("claude", {"tool_name": tool, "tool_input": {}}, p)
+    assert ("deny" if output else "ok") == expected
+
+
+def test_registered_actions() -> None:
+    p = json.loads(Path("profile.example.json").read_text())
+    p.update(
+        packs=["phrase", "docker"],
+        permissions={
+            "phrase.pull": "allow",
+            "phrase.push": "block",
+            "docker.stop": "block",
+        },
+    )
+    for cmd in ["phrase push", "docker compose stop"]:
+        assert evaluate("codex", {"tool_input": {"command": cmd}}, p)
+    assert not evaluate("codex", {"tool_input": {"command": "phrase pull"}}, p)
