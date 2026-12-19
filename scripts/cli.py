@@ -12,6 +12,7 @@ from .discovery import survey
 from .extensions import fetch, registrations, selected, verify
 from .install import LINK, SKILLS, apply, approved, digest, doctor, plan, restore, write
 from .policy import AGENTS, protected, validate
+from .setup import check_choices, configure, connections
 
 
 def source(base: Path, name: str) -> str:
@@ -54,12 +55,35 @@ def run(
     repo: Path, home: Path, action: str, commit: bool, ask: Callable[[str], str] = input
 ) -> int:
     local = repo / "local"
+    if action == "configure":
+        if (
+            local.resolve() != local
+            or (local / "profile.json").is_symlink()
+            or (local / "profile.json").exists()
+        ):
+            raise ValueError("An existing profile requires ff-personalize")
+        candidate = configure(repo, ask)
+        print(
+            "Review draft",
+            candidate["agents"],
+            candidate["environment"],
+            candidate["packs"],
+            candidate["hooks"],
+            candidate["permissions"],
+        )
+        if commit and ask("Type APPLY to save this draft locally: ") == "APPLY":
+            write(local / "profile.json", json.dumps(candidate, indent=2) + "\n")
+        return 0
     if action == "uninstall":
         changes = restore(home)
         remove = set(changes)
     else:
         data = json.loads(source(repo, "local/profile.json"))
         validate(data)
+        check_choices(repo, data)
+        if action == "packs":
+            print(json.dumps(connections(repo, data), indent=2))
+            return 0
         if action == "stage":
             upstreams = selected(repo, data.get("upstream", []))
             for publisher, revision in sorted(
@@ -142,6 +166,8 @@ def main() -> int:
     parser.add_argument(
         "action",
         choices=[
+            "configure",
+            "packs",
             "stage",
             "detect",
             "discover",
