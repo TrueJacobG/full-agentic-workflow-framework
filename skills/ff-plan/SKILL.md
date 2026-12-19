@@ -1,0 +1,10 @@
+---
+name: ff-plan
+description: Plan meaningful engineering work, grill open questions, decompose spikes and obtain approval of test boundaries.
+---
+
+Read the applicable task and workflow sections. Resolve authorized ticket links and repository evidence first. Confirm size briefly, skip routine ceremony for XS. Use an approved grilling skill once if installed. Otherwise ask the smallest set of unresolved independent questions, up to four at a time. Recommend a choice with the practical cost. Don't ask about formatting. Record only current decisions in the authorized task note.
+
+For S agree on the change and one observable check. For larger tasks outline scope, affected modules and contracts, compatibility, security impact, migration, acceptance examples, delivery boundary and reversal. Identify what each test exercises and misses. For an uncertain spike time-box the investigation and finish with proceed, clarify or stop. Split delivery into verifiable vertical tasks with dependencies. Keep a single PR per repository unless explicitly changed.
+
+Wait for explicit plan and test approval. Work one failing behavior at a time. Verify it fails for the intended reason and implement only enough to pass. Reopen decisions only for material new evidence. Never infer authority to publish from planning approval unless the chosen delivery policy expressly grants it.

@@ -1,0 +1,10 @@
+---
+name: ff-investigate
+description: Diagnose bugs, slow interactions, intermittent failures and regressions before proposing edits.
+---
+
+Stay read-only. Verify the affected version, branch, environment and last known good behavior. Find the smallest observable reproduction. Prefer a deterministic failing behavior test, then isolated commands, browser traces or a sanitized fixture. Never log private bodies. For Workers start with the approved Cloudflare CLI and confirm the failing request reached the suspected path. Use only local container databases. For production data supply a narrowly scoped read-only query without personal data, never run it.
+
+Trace callers and downstream effects. Change one variable in a disposable reproduction. Compare against a baseline twice for noisy performance signals. Search sibling paths for the same mechanism. If the symptom disappears before deployment, distinguish measured savings from unproven causality. For an incident identify current impact, containment and escalation owner before continuing.
+
+Report observed behavior, evidence, cause or uncertainty, impact, lasting fix, proposed regression check and necessary manual steps. Ask before entering implementation unless already covered by approval.

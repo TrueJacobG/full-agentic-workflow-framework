@@ -22,6 +22,16 @@ SKILLS = {
         "memory",
         "audit",
         "doctor",
+        "writing",
+        "design",
+        "investigate",
+        "plan",
+        "review",
+        "pr",
+        "release-notes",
+        "research",
+        "handoff",
+        "web",
     )
 }
 

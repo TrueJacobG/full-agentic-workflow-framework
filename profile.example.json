@@ -1,8 +1,14 @@
 {
-  "agents": ["claude", "codex", "agy"],
+  "agents": [
+    "claude",
+    "codex",
+    "agy"
+  ],
   "environment": "personal",
   "mode": "integrate",
-  "roots": ["~/DEV"],
+  "roots": [
+    "~/DEV"
+  ],
   "vaults": [],
   "private": [],
   "exceptions": [],
@@ -10,9 +16,30 @@
   "pattern": "",
   "worktrees": "adaptive",
   "cleanup": "proportional",
-  "standards": ["recommended"],
+  "standards": [
+    "recommended"
+  ],
   "packs": [],
-  "skills": ["ff-setup","ff-help","ff-personalize","ff-discover","ff-memory","ff-audit","ff-doctor","ff-update"],
+  "skills": [
+    "ff-setup",
+    "ff-help",
+    "ff-personalize",
+    "ff-discover",
+    "ff-memory",
+    "ff-audit",
+    "ff-doctor",
+    "ff-update",
+    "ff-writing",
+    "ff-design",
+    "ff-investigate",
+    "ff-plan",
+    "ff-review",
+    "ff-pr",
+    "ff-release-notes",
+    "ff-research",
+    "ff-handoff",
+    "ff-web"
+  ],
   "permissions": {
     "dependencies.restore": "allow",
     "dependencies.add": "ask",
