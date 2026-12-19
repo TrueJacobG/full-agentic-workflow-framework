@@ -126,3 +126,44 @@ def test_note_policy(tmp_path: Path) -> None:
     data["permissions"] = {}
     with pytest.raises(ValueError):
         note(data, 0, "task", {"objective": "x"}, "absent", True)
+
+
+def test_owned_isolation(tmp_path: Path) -> None:
+    from scripts.tasks import transition
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    cfg = settings(tmp_path)
+    cfg["permissions"]["git.worktree"] = "allow"
+    git(repo, "init", "--quiet", "-b", "main")
+    (repo / ".gitignore").write_text(".worktrees/\nbuild/\n")
+    git(repo, "add", ".gitignore")
+    git(
+        repo,
+        "-c",
+        "user.name=Test",
+        "-c",
+        "user.email=test@example.invalid",
+        "commit",
+        "-m",
+        "test: fixture",
+    )
+    (repo / "pending").touch()
+    target = repo / ".worktrees/topic"
+    plan = workspace(cfg, repo, "topic", "main", False)
+    assert (
+        transition(cfg, repo, "topic", "main", False, "start", lambda q: "no") == plan
+    )
+    assert not target.exists()
+    transition(cfg, repo, "topic", "main", False, "start", lambda q: "APPLY")
+    assert target.is_dir()
+    (target / "build").mkdir()
+    (target / "build/keep").touch()
+    with pytest.raises(ValueError):
+        transition(cfg, repo, "topic", "main", False, "finish", lambda q: "APPLY")
+    (target / "build/keep").unlink()
+    with pytest.raises(ValueError):
+        transition(cfg, repo, "topic", "main", True, "finish", lambda q: "APPLY")
+    transition(cfg, repo, "topic", "main", False, "finish", lambda q: "APPLY")
+    assert not target.exists()
+    assert (repo / "pending").exists()

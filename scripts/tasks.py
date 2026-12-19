@@ -3,12 +3,13 @@ import fcntl
 import json
 import os
 import re
+import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 from .discovery import choose
-from .extensions import git
 from .install import approved, digest, write
 from .policy import decision, protected, validate
 
@@ -25,6 +26,20 @@ FIELDS = [
     "result",
     "next",
 ]
+
+
+def git(directory: Path, *args: str) -> str:
+    result = subprocess.run(
+        ["/usr/bin/git", *args],
+        cwd=directory,
+        check=False,
+        capture_output=True,
+        timeout=60,
+        env={k: v for k, v in os.environ.items() if not k.startswith("GIT_")},
+    )
+    if result.returncode:
+        raise ValueError("Git safety check or action failed")
+    return result.stdout.decode()
 
 
 def ticket(key: str) -> bool:
@@ -92,6 +107,82 @@ def workspace(
     if decision(data["permissions"], "git.worktree") == "block" and action == "isolate":
         action = "ask"
     return {"action": action, "branch": name, "directory": str(folder)}
+
+
+def transition(
+    data: dict[str, Any],
+    repo: Path,
+    key: str,
+    default: str,
+    busy: bool,
+    operation: str,
+    ask: Callable[[str], str],
+) -> dict[str, str]:
+    plan = workspace(data, repo, key, default, busy)
+    name = plan["branch"]
+    folder = Path(plan["directory"])
+    if operation == "workspace":
+        return plan
+    if (
+        not re.fullmatch("[A-Za-z0-9][A-Za-z0-9_-]*", default)
+        or decision(data["permissions"], "git.worktree") == "block"
+    ):
+        raise ValueError("Worktree changes unavailable")
+    if operation == "start":
+        if plan["action"] not in {"direct", "isolate"}:
+            raise ValueError("Resolve ownership first")
+        if (
+            decision(data["permissions"], "git.switch") == "block"
+            or decision(data["permissions"], "git.branch") == "block"
+        ):
+            raise ValueError("Branch operation blocked")
+    elif operation == "finish":
+        if busy or folder != repo / ".worktrees" / key or folder.resolve() != folder:
+            raise ValueError("Not an idle task checkout")
+    else:
+        raise ValueError("Unknown operation")
+    if protected(folder, paths(data, "private") + paths(data, "vaults")):
+        raise ValueError("Protected destination")
+    base = "refs/heads/" + default
+    revision = git(repo, "rev-parse", "--verify", base).strip()
+    if (
+        ask(
+            f"{operation} {name} ({plan['action']}) at verified local base {revision[:10]}. Confirm idle ownership and type APPLY: "
+        )
+        != "APPLY"
+    ):
+        return plan
+    if (
+        workspace(data, repo, key, default, busy) != plan
+        or git(repo, "rev-parse", "--verify", base).strip() != revision
+    ):
+        raise ValueError("Stale plan")
+    if operation == "finish":
+        finish(repo, folder, name, base)
+    elif plan["action"] == "direct":
+        git(repo, "switch", "-c", name, revision)
+    else:
+        git(repo, "check-ignore", "--quiet", "--", str(folder))
+        git(repo, "worktree", "add", "-b", name, str(folder), revision)
+        write(marker(repo, folder), name)
+    return plan
+
+
+def marker(repo: Path, folder: Path) -> Path:
+    metadata = Path(git(folder, "rev-parse", "--absolute-git-dir").strip())
+    if metadata.resolve() != metadata or metadata.parent != repo / ".git/worktrees":
+        raise ValueError("Untrusted worktree metadata")
+    return metadata / "ff-owner"
+
+
+def finish(repo: Path, folder: Path, name: str, base: str) -> None:
+    owner = marker(repo, folder)
+    if owner.is_symlink() or not owner.is_file() or owner.read_text() != name:
+        raise ValueError("Unmanaged worktree")
+    if git(folder, "status", "--porcelain", "--ignored", "--untracked-files=all"):
+        raise ValueError("Keep checkout with local or ignored files")
+    git(folder, "merge-base", "--is-ancestor", "HEAD", base)
+    git(repo, "worktree", "remove", str(folder))
 
 
 def note_path(data: dict[str, Any], index: int, key: str) -> Path:
@@ -168,7 +259,7 @@ def note(
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=["workspace", "note"])
+    parser.add_argument("action", choices=["workspace", "start", "finish", "note"])
     parser.add_argument("key")
     parser.add_argument("--repo", type=Path)
     parser.add_argument("--base")
@@ -178,12 +269,20 @@ def main() -> None:
     args = parser.parse_args()
     data = approved(Path.home().resolve())
     validate(data)
-    if args.action == "workspace":
+    if args.action != "note":
         if not args.repo or not args.base:
             parser.error("Provide --repo and --base")
         print(
             json.dumps(
-                workspace(data, args.repo.absolute(), args.key, args.base, args.busy)
+                transition(
+                    data,
+                    args.repo.absolute(),
+                    args.key,
+                    args.base,
+                    args.busy,
+                    args.action,
+                    input,
+                )
             )
         )
         return
