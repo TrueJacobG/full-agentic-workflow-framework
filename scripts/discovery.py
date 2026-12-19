@@ -1,3 +1,4 @@
+import hashlib
 import os
 from collections import Counter
 from pathlib import Path
@@ -68,7 +69,7 @@ def survey(roots: list[Path], private: list[Path]) -> dict[str, dict[str, Any]]:
     result: dict[str, dict[str, Any]] = {}
     private = private + [p.resolve() for p in private]
     for root in roots:
-        if not root.is_dir() or root.is_symlink() or protected(root, private):
+        if not root.is_dir() or root.resolve() != root or protected(root, private):
             raise ValueError("Unavailable or protected workspace")
         stack: dict[Path, Path] = {}
         for current, dirs, files in os.walk(root):
@@ -79,7 +80,12 @@ def survey(roots: list[Path], private: list[Path]) -> dict[str, dict[str, Any]]:
                 if str(repo) in result:
                     dirs.clear()
                     continue
-                result[str(repo)] = {"signals": [], "languages": Counter()}
+                result[str(repo)] = {
+                    "id": hashlib.sha256(os.fsencode(repo)).hexdigest()[:20],
+                    "signals": [],
+                    "languages": Counter(),
+                    "revision": "",
+                }
             dirs[:] = sorted(
                 n
                 for n in dirs
@@ -109,7 +115,14 @@ def survey(roots: list[Path], private: list[Path]) -> dict[str, dict[str, Any]]:
                         "playwright.config.",
                     )
                 ):
-                    record["signals"].append(str(file.relative_to(repo)))
+                    signal = str(file.relative_to(repo))
+                    info = file.stat(follow_symlinks=False)
+                    record["signals"].append(signal)
+                    record["revision"] = hashlib.sha256(
+                        os.fsencode(
+                            f"{record['revision']}:{signal}:{info.st_size}:{info.st_mtime_ns}"
+                        )
+                    ).hexdigest()
                 if file.suffix in LANG:
                     record["languages"][LANG[file.suffix]] += 1
     return result

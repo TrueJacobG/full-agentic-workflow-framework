@@ -31,3 +31,15 @@ def test_private_alias(tmp_path: Path) -> None:
     assert survey([tmp_path], [alias]) == {}
     (repo / "private.ts").touch()
     assert survey([tmp_path], [repo / "private.ts"])[str(repo)]["languages"] == {}
+
+
+def test_signal_refresh(tmp_path: Path) -> None:
+    (tmp_path / ".git").mkdir()
+    file = tmp_path / "biome.json"
+    file.touch()
+    first = survey([tmp_path], [])[str(tmp_path)]
+    file.write_text("changed")
+    second = survey([tmp_path], [])[str(tmp_path)]
+    assert first["id"] == second["id"]
+    assert first["revision"] != second["revision"]
+    assert "changed" not in str(second)
