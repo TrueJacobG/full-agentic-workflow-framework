@@ -63,8 +63,21 @@ def test_session(tmp_path: Path) -> None:
     ]
     call(*command, "configure", "--apply", stdin="\n".join(answers) + "\n")
     assert "obsidian-markdown" in call(*command, "packs")
+    (home / "app/.git").mkdir(parents=True)
     call(*command, "discover", "--apply", stdin="APPLY\n")
     call(*command, "install", "--apply", stdin="APPLY\n")
+    select = (
+        "-m",
+        "scripts.standards",
+        "--repo",
+        str(home / "app"),
+        "--file",
+        "page.tsx",
+        "--use",
+        "react",
+    )
+    assert call(*select).strip() == "standards/typescript/language.md"
+    call(*select, "unknown", code=1)
     for name in clients.split(","):
         event = {"tool_name": "Bash", "tool_input": {"command": "git reset --hard"}}
         if name == "agy":

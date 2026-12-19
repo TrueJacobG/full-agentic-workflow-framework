@@ -1,5 +1,4 @@
 import json
-import re
 import shutil
 from collections.abc import Callable
 from pathlib import Path
@@ -7,6 +6,7 @@ from typing import Any
 
 from .extensions import selected
 from .policy import AGENTS, decision, validate
+from .standards import catalog
 
 Ask = Callable[[str], str]
 
@@ -56,11 +56,7 @@ def check_choices(repo: Path, data: dict[str, Any]) -> None:
         raise ValueError("Unknown pack. Register private tools through ff-personalize.")
     requested = set(data["standards"]) - {"recommended"}
     if requested:
-        ids = re.findall(
-            "^## ([a-z0-9-]+)",
-            (repo / "standards/engineering.md").read_text(),
-            re.MULTILINE,
-        )
+        ids = catalog(repo)
         if requested - set(ids):
             raise ValueError("Unknown standard")
     selected(repo, data.get("upstream", []))

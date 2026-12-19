@@ -42,7 +42,7 @@ The installer uses the Python standard library. Selecting a service doesn't conn
 | Guide | What you'll find |
 | --- | --- |
 | [Task workflow](core/workflow.md) | When to run a quick check, plan a feature or isolate work in a Git worktree |
-| [Engineering standards](standards/engineering.md) | Selectable conventions for seven languages and their tools |
+| [Engineering standards](standards/README.md) | Select task-specific guides by module, file and technology |
 | [Integration packs](integrations/catalog.md) | Setup, permissions, verification and removal for individual services |
 | [Upstream skills](dependencies/README.md) | Review [41 pinned skill choices](dependencies/catalog.md) and choose which to trust |
 | [Private profile](profile.example.json) | Start with a machine-specific set of choices |

@@ -9,6 +9,10 @@ from .policy import protected
 LANG = {
     ".ts": "typescript",
     ".tsx": "typescript",
+    ".mts": "typescript",
+    ".cts": "typescript",
+    ".mjs": "javascript",
+    ".cjs": "javascript",
     ".js": "javascript",
     ".jsx": "javascript",
     ".java": "java",
@@ -29,32 +33,63 @@ SKIP = {
     "__pycache__",
     "Library",
 }
+MANIFESTS = {
+    "package.json": "packages",
+    "pyproject.toml": "python",
+    "Gemfile": "ruby",
+    "go.mod": "go",
+    "Cargo.toml": "rust",
+    "build.gradle": "gradle",
+    "build.gradle.kts": "gradle",
+    "pom.xml": "maven",
+}
+CONFIGS = {
+    "tsconfig.json": "typescript",
+    "pnpm-lock.yaml": "pnpm",
+    "biome.json": "biome",
+    "Dockerfile": "docker",
+    "compose.yaml": "docker",
+    ".rubocop.yml": "ruby",
+    "schema.prisma": "prisma",
+}
 SIGNALS = {
+    *MANIFESTS,
+    *CONFIGS,
     "AGENTS.md",
     "CLAUDE.md",
     "GEMINI.md",
     "CONTRIBUTING.md",
     "README.md",
-    "package.json",
-    "pnpm-lock.yaml",
     "yarn.lock",
     "package-lock.json",
     "bun.lock",
-    "tsconfig.json",
-    "pyproject.toml",
-    "go.mod",
-    "Cargo.toml",
-    "Gemfile",
-    "build.gradle",
-    "build.gradle.kts",
-    "pom.xml",
-    "biome.json",
     "Makefile",
-    "compose.yaml",
-    "Dockerfile",
     ".editorconfig",
-    ".rubocop.yml",
 }
+
+
+def standard(name: str) -> str:
+    if name in MANIFESTS or name in CONFIGS:
+        return MANIFESTS.get(name) or CONFIGS[name]
+    tool, sep, _ = name.partition(".config.")
+    if sep and tool in {
+        "cypress",
+        "playwright",
+        "vite",
+        "vitest",
+        "jest",
+        "next",
+        "tailwind",
+        "drizzle",
+    }:
+        return "nextjs" if tool == "next" else tool
+    suffix = Path(name).suffix
+    return LANG.get(suffix) or {
+        ".vue": "vue",
+        ".sql": "sql",
+        ".scss": "scss",
+        ".feature": "cucumber",
+    }.get(suffix, "")
 
 
 def choose(strategy: str, occupied: bool, existing: bool) -> str:
@@ -72,6 +107,7 @@ def survey(roots: list[Path], private: list[Path]) -> dict[str, dict[str, Any]]:
         if not root.is_dir() or root.resolve() != root or protected(root, private):
             raise ValueError("Unavailable or protected workspace")
         stack: dict[Path, Path] = {}
+        owners: dict[Path, str] = {}
         for current, dirs, files in os.walk(root):
             directory = Path(current)
             repo = stack.get(directory.parent)
@@ -83,6 +119,7 @@ def survey(roots: list[Path], private: list[Path]) -> dict[str, dict[str, Any]]:
                 result[str(repo)] = {
                     "id": hashlib.sha256(os.fsencode(repo)).hexdigest()[:20],
                     "signals": [],
+                    "modules": {},
                     "languages": Counter(),
                     "revision": "",
                 }
@@ -98,6 +135,7 @@ def survey(roots: list[Path], private: list[Path]) -> dict[str, dict[str, Any]]:
                 continue
             stack[directory] = repo
             record = result[str(repo)]
+            visible = []
             for name in sorted(files):
                 file = directory / name
                 if (
@@ -106,13 +144,18 @@ def survey(roots: list[Path], private: list[Path]) -> dict[str, dict[str, Any]]:
                     or protected(file, private)
                 ):
                     continue
-                if name in SIGNALS or name.startswith(
-                    (
-                        "vite.config.",
-                        "eslint.config.",
-                        "prettier.config.",
-                        "cypress.config.",
-                        "playwright.config.",
+                visible.append(name)
+                if (
+                    name in SIGNALS
+                    or (".config." in name and standard(name))
+                    or name.startswith(
+                        (
+                            "vite.config.",
+                            "eslint.config.",
+                            "prettier.config.",
+                            "cypress.config.",
+                            "playwright.config.",
+                        )
                     )
                 ):
                     signal = str(file.relative_to(repo))
@@ -125,4 +168,14 @@ def survey(roots: list[Path], private: list[Path]) -> dict[str, dict[str, Any]]:
                     ).hexdigest()
                 if file.suffix in LANG:
                     record["languages"][LANG[file.suffix]] += 1
+            owner = (
+                str(directory.relative_to(repo))
+                if directory == repo or MANIFESTS.keys() & set(visible)
+                else owners[directory.parent]
+            )
+            owners[directory] = owner
+            found = {standard(n) for n in visible} - {""}
+            if found:
+                modules = record["modules"]
+                modules[owner] = sorted(found.union(modules.get(owner, [])))
     return result
