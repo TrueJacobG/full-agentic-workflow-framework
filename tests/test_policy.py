@@ -1,6 +1,8 @@
 from pathlib import Path
+
 import pytest
-from scripts.policy import protected, validate, decision
+
+from scripts.policy import decision, protected, validate
 
 
 def test_secret_paths(tmp_path: Path) -> None:

@@ -1,6 +1,8 @@
 from pathlib import Path
+
 import pytest
-from scripts.install import plan, apply, restore, doctor
+
+from scripts.install import apply, doctor, plan, restore
 
 
 def test_round_trip(tmp_path: Path) -> None:

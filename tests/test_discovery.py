@@ -1,5 +1,6 @@
 from pathlib import Path
-from scripts.discovery import survey, choose
+
+from scripts.discovery import choose, survey
 
 
 def test_inventory(tmp_path: Path) -> None:

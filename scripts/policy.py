@@ -1,6 +1,6 @@
+import re
 from pathlib import Path
 from typing import Any
-import re
 
 AGENTS = {
     "claude": ".claude/CLAUDE.md",

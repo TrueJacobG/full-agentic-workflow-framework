@@ -1,7 +1,8 @@
-from pathlib import Path
-from collections import Counter
 import os
+from collections import Counter
+from pathlib import Path
 from typing import Any
+
 from .policy import protected
 
 LANG = {
@@ -94,17 +95,19 @@ def survey(roots: list[Path], private: list[Path]) -> dict[str, dict[str, Any]]:
                 file = directory / name
                 if file.is_symlink() or name.startswith(".env"):
                     continue
-                if name in SIGNALS or name.startswith(
-                    (
-                        "vite.config.",
-                        "eslint.config.",
-                        "prettier.config.",
-                        "cypress.config.",
-                        "playwright.config.",
+                if (
+                    name in SIGNALS
+                    or name.startswith(
+                        (
+                            "vite.config.",
+                            "eslint.config.",
+                            "prettier.config.",
+                            "cypress.config.",
+                            "playwright.config.",
+                        )
                     )
-                ):
-                    if not protected(file, private):
-                        record["signals"].append(str(file.relative_to(repo)))
+                ) and not protected(file, private):
+                    record["signals"].append(str(file.relative_to(repo)))
                 if file.suffix in LANG:
                     record["languages"][LANG[file.suffix]] += 1
     return result
