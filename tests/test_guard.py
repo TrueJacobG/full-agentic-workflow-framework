@@ -79,3 +79,164 @@ def test_argv() -> None:
     p = json.loads(Path("profile.example.json").read_text())
     p["permissions"]["git.commit"] = "block"
     assert evaluate("codex", {"tool_input": {"cmd": ["git", "commit"]}}, p)
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git push --force origin topic",
+        "git push origin main",
+        "git reset --hard",
+        "git commit --no-verify",
+        "docker compose down -v",
+        "npm audit fix --force",
+        "gh release create v1",
+        "gh pr merge --admin",
+        "git add -A",
+        "git tag v2",
+        "git stash pop",
+        "git rebase -i HEAD",
+        "git clean -fdx",
+        "git -c core.hooksPath=/tmp commit",
+        "docker volume prune",
+        "echo ok && git push origin topic:refs/heads/main",
+        "git push origin :topic",
+        "git push origin +topic",
+        "git push origin HEAD:refs/tags/x",
+        "git push --mirror",
+        "git push",
+        "git commit -m x",
+        "git push origin topic",
+        "git add .",
+        'sh -c "git reset --hard"',
+        "docker compose down --volumes",
+        "git push --force-with-lease origin feature",
+        "git stash drop",
+        "git --git-dir=x status",
+        "gh issue edit 1",
+        "gh repo edit",
+        "git tag -d x",
+        "npm audit fix -f",
+    ],
+)
+def test_baseline_denies_unsafe_actions(command: str, tmp_path: Path) -> None:
+    data = json.loads(Path("profile.example.json").read_text())
+    data["permissions"].update({"git.commit": "allow", "git.push": "allow"})
+    event = {
+        "cwd": str(tmp_path),
+        "tool_name": "Bash",
+        "tool_input": {"command": command},
+    }
+    assert (
+        evaluate("codex", event, data)["hookSpecificOutput"]["permissionDecision"]
+        == "deny"
+    )
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git diff --stat",
+        "git status",
+        "git add src/index.ts",
+        "git stash list",
+        "npm ci",
+        "pnpm install --frozen-lockfile",
+        "docker compose up -d",
+        "gh pr view 1",
+    ],
+)
+def test_local_checks_remain_available(command: str) -> None:
+    assert (
+        evaluate(
+            "claude",
+            {"tool_name": "Bash", "tool_input": {"command": command}},
+            json.loads(Path("profile.example.json").read_text()),
+        )
+        == {}
+    )
+
+
+@pytest.mark.parametrize(
+    "agent,expected",
+    [("claude", "ask"), ("copilot", "ask"), ("agy", "force_ask"), ("codex", "deny")],
+)
+def test_install_approval(agent: str, expected: str) -> None:
+    data = json.loads(Path("profile.example.json").read_text())
+    e = (
+        {
+            "toolCall": {
+                "name": "run_command",
+                "args": {"CommandLine": "npm install dep"},
+            }
+        }
+        if agent == "agy"
+        else {"tool_name": "bash", "tool_input": {"command": "npm install dep"}}
+    )
+    assert expected in json.dumps(evaluate(agent, e, data))
+
+
+@pytest.mark.parametrize(
+    "cmd,expect",
+    [
+        ("acli jira workitem edit ABC-1", False),
+        ("acli jira workitem edit --filter=123", True),
+        ("acli jira workitem create", True),
+    ],
+)
+def test_ticket_permissions(cmd: str, expect: bool) -> None:
+    data = json.loads(Path("profile.example.json").read_text())
+    data["permissions"].update(
+        {"jira.edit": "allow", "jira.create": "block", "jira.bulk": "block"}
+    )
+    assert (
+        bool(
+            evaluate(
+                "agy",
+                {"toolCall": {"name": "run_command", "args": {"CommandLine": cmd}}},
+                data,
+            )
+        )
+        == expect
+    )
+
+
+@pytest.mark.parametrize(
+    "content", ["const a = item as Foo", "enum Admin {}", "// no", "// @ts-ignore"]
+)
+def test_guard_added_source(content: str) -> None:
+    p = json.loads(Path("profile.example.json").read_text())
+    for event in [
+        {
+            "tool_name": "apply_patch",
+            "tool_input": {
+                "command": "*** Begin Patch\n*** Update File: x.ts\n+"
+                + content
+                + "\n*** End Patch"
+            },
+        },
+        {
+            "tool_name": "Edit",
+            "tool_input": {"file_path": "x.ts", "new_string": content},
+        },
+    ]:
+        assert evaluate("codex", event, p)
+
+
+def test_feature_branch(tmp_path: Path) -> None:
+    import subprocess
+
+    subprocess.run(["git", "init", "-q", "-b", "topic", str(tmp_path)], check=True)
+    data = json.loads(Path("profile.example.json").read_text())
+    data["permissions"].update({"git.commit": "allow", "git.push": "allow"})
+    for cmd in [
+        "git commit -m change",
+        "git push -u origin topic",
+        "git -C . push origin HEAD:topic",
+    ]:
+        assert (
+            evaluate(
+                "claude", {"cwd": str(tmp_path), "tool_input": {"command": cmd}}, data
+            )
+            == {}
+        )
