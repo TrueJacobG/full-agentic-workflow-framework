@@ -86,7 +86,9 @@ def connections(repo: Path, data: dict[str, Any]) -> dict[str, Any]:
                     f"claude mcp add --transport http --scope user ff-{key} {url}"
                 )
             elif url:
-                routes[agent] = "/mcp add " + url
+                routes[agent] = (
+                    f"Use the client MCP editor with server ID ff-{key} and URL {url}"
+                )
             else:
                 routes[agent] = cli or "See integrations/catalog.md"
         result[key] = {
@@ -145,7 +147,14 @@ def configure(repo: Path, ask: Ask) -> dict[str, Any]:
     if env == "work":
         data["permissions"].update(
             dict.fromkeys(
-                ["git.commit", "git.push", "github.merge", "github.create"], "block"
+                [
+                    "git.commit",
+                    "git.push",
+                    "github.merge",
+                    "github.create",
+                    "github.push",
+                ],
+                "block",
             )
         )
     data["hooks"] = list(

@@ -12,7 +12,11 @@ def settings(root: Path) -> dict:
     d.update(
         roots=[str(root)],
         vaults=[str(root / "notes")],
-        permissions={"obsidian.write": "allow", "obsidian.create": "allow"},
+        permissions={
+            "obsidian.read": "allow",
+            "obsidian.write": "allow",
+            "obsidian.create": "allow",
+        },
     )
     return d
 
@@ -99,6 +103,10 @@ def test_resume_and_restrictions(tmp_path: Path) -> None:
     result = workspace(cfg, repo, "topic", "main", False)
     assert result["action"] == "resume after ownership check"
     assert result["directory"] == str(repo / ".worktrees/topic")
+    cfg["private"] = [result["directory"]]
+    with pytest.raises(ValueError):
+        workspace(cfg, repo, "topic", "main", False)
+    cfg["private"] = []
     cfg["permissions"]["git.worktree"] = "block"
     assert workspace(cfg, repo, "other", "main", True)["action"] == "ask"
     with pytest.raises(ValueError):
@@ -167,3 +175,25 @@ def test_owned_isolation(tmp_path: Path) -> None:
     transition(cfg, repo, "topic", "main", False, "finish", lambda q: "APPLY")
     assert not target.exists()
     assert (repo / "pending").exists()
+
+
+def test_multibyte_note(tmp_path: Path) -> None:
+    from scripts.tasks import render_note
+
+    with pytest.raises(ValueError):
+        render_note("task", {"objective": "海" * 4000})
+
+
+def test_per_repo_strategy(tmp_path: Path) -> None:
+    git(tmp_path, "init", "--quiet", "-b", "main")
+    cfg = settings(tmp_path)
+    cfg["repo_worktrees"] = {str(tmp_path): "always"}
+    assert workspace(cfg, tmp_path, "feature", "main", False)["action"] == "isolate"
+
+
+def test_unapproved_note_read(tmp_path: Path) -> None:
+    data = settings(tmp_path)
+    (tmp_path / "notes").mkdir()
+    del data["permissions"]["obsidian.read"]
+    with pytest.raises(ValueError):
+        note(data, 0, "topic", {}, "", False)

@@ -208,6 +208,8 @@ def action(tokens: list[str], cwd: Path, policy: dict[str, str], compound: bool)
                 return "block"
             if "--admin" in args:
                 return "block"
+            if args[:2] == ["workflow", "run"]:
+                return configured(policy, "actions.dispatch", "ask")
             if args[0] == "run" and len(args) > 1:
                 return configured(policy, "actions." + args[1], "ask")
             if args[0] == "pr" and len(args) > 1:
@@ -218,6 +220,8 @@ def action(tokens: list[str], cwd: Path, policy: dict[str, str], compound: bool)
                     if args[1] in {"view", "diff", "checks", "list", "status"}
                     else "ask",
                 )
+            if any(k.split(".")[0] in {"actions", "github"} for k in policy):
+                return "block"
         if name in {"npm", "pnpm", "yarn", "bun"} and args:
             if "audit" in args and {"--force", "-f"}.intersection(args):
                 return "block"

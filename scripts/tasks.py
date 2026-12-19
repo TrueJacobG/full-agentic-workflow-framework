@@ -86,17 +86,25 @@ def workspace(
     name = branch(data, key)
     if name == default:
         raise ValueError("Cannot work on default branch")
+    strategy = data.get("repo_worktrees", {}).get(str(repo), data["worktrees"])
     worktrees = git(repo, "worktree", "list", "--porcelain", "-z").split("\0\0")
     for record in worktrees:
         if "branch refs/heads/" + name in record.split("\0"):
+            checkout = Path(record.split("\0")[0].removeprefix("worktree "))
+            if (
+                checkout != checkout.resolve()
+                or not any(checkout.is_relative_to(r) for r in paths(data, "roots"))
+                or protected(checkout, paths(data, "private") + paths(data, "vaults"))
+            ):
+                raise ValueError("Resume outside approved scope")
             return {
-                "action": choose(data["worktrees"], True, True),
+                "action": choose(strategy, True, True),
                 "branch": name,
-                "directory": record.split("\0")[0].removeprefix("worktree "),
+                "directory": str(checkout),
             }
     current = git(repo, "branch", "--show-current").strip()
     occupied = busy or current != default or bool(git(repo, "status", "--porcelain"))
-    action = choose(data["worktrees"], occupied, False)
+    action = choose(strategy, occupied, False)
     folder = repo / ".worktrees" / key if action == "isolate" else repo
     if (
         folder.resolve() != folder
@@ -218,7 +226,7 @@ def render_note(key: str, fields: dict[str, Any]) -> str:
             raise ValueError("Use short plain lines")
         lines += ["", "## " + title.title(), *["- " + v for v in items]]
     text = "\n".join(lines) + "\n"
-    if len(text) > 8000:
+    if len(text.encode()) > 8000:
         raise ValueError("Summarize instead of storing a transcript")
     return text
 
@@ -234,10 +242,10 @@ def note(
     validate(data)
     dest = note_path(data, index, key)
     policy = data["permissions"]
-    if decision(policy, "obsidian.read") == "block":
+    if decision(policy, "obsidian.read") != "allow":
         raise ValueError("Reading notes is blocked")
     if dest.exists() and (
-        not dest.is_file() or dest.stat().st_size > 10000 or dest.stat().st_nlink != 1
+        not dest.is_file() or dest.stat().st_size > 8000 or dest.stat().st_nlink != 1
     ):
         raise ValueError("Unexpected note")
     old = dest.read_text() if dest.exists() else None

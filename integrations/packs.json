@@ -3,7 +3,7 @@
   "actions": ["gh","list view","rerun cancel dispatch","https://api.githubcopilot.com/mcp/x/actions/readonly",""],
   "jira": ["acli","view search","edit comment assign transition create delete bulk","",""],
   "confluence": ["","search view","create edit publish delete","https://mcp.atlassian.com/v2/mcp",""],
-  "figma": ["","inspect export","comment update publish","https://mcp.figma.com/mcp",""],
+  "figma": ["","inspect","export comment update publish","https://mcp.figma.com/mcp",""],
   "miro": ["","view search","create update delete","https://mcp.miro.com/",""],
   "phrase": ["phrase","list view","pull push delete","",""],
   "jenkins": ["","status view","trigger cancel configure","",""],

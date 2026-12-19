@@ -28,6 +28,18 @@ def deny(agent: str, ask: bool = False) -> dict[str, Any]:
     return {"hookSpecificOutput": {"hookEventName": "PreToolUse", **output}}
 
 
+def file_paths(value: Any, name: str = "") -> list[str]:
+    if isinstance(value, dict):
+        return [s for k, v in value.items() for s in file_paths(v, k.lower())]
+    if isinstance(value, list):
+        return [s for v in value for s in file_paths(v, name)]
+    if isinstance(value, str) and name.endswith(
+        ("path", "file", "directory", "dir", "paths", "files", "directories")
+    ):
+        return [value]
+    return []
+
+
 def inputs(event: dict[str, Any]) -> tuple[str, dict[str, Any]]:
     call = event.get("toolCall", event)
     if not isinstance(call, dict):
@@ -49,7 +61,9 @@ def inputs(event: dict[str, Any]) -> tuple[str, dict[str, Any]]:
         raise TypeError("Bad arguments")
     return name, {
         k.lower(): shlex.join(v)
-        if isinstance(v, list) and all(isinstance(item, str) for item in v)
+        if k.lower() in {"cmd", "command", "commandline", "command_line"}
+        and isinstance(v, list)
+        and all(isinstance(item, str) for item in v)
         else v
         for k, v in raw.items()
     }
@@ -122,9 +136,12 @@ def inspect_event(
     level = (
         decision(policy, action) if action in policy or "tool" in policy else "allow"
     )
+    if level == "block":
+        return deny(agent)
     bound = re.fullmatch(r"mcp__ff-([a-z0-9-]+)__(.+)", tool)
     if bound:
         pack, operation = bound.groups()
+        operation = profile.get("mcp_bindings", {}).get(tool, operation)
         key = pack + "." + operation
         if pack not in profile["packs"] or key not in policy:
             return deny(agent)
@@ -133,8 +150,6 @@ def inspect_event(
             return deny(agent)
         if provider == "ask":
             level = "ask"
-    if level == "block":
-        return deny(agent)
     base = Path(event.get("cwd", str(Path.cwd())))
     private = [Path(p).expanduser().resolve() for p in profile["private"]]
     exceptions = [Path(p).expanduser() for p in profile["exceptions"]]
@@ -148,7 +163,7 @@ def inspect_event(
     for path, content in edits(args, command):
         if protected(base / Path(path).expanduser(), private, exceptions):
             return deny(agent)
-        if "recommended" in profile["standards"] and source_violation(path, content):
+        if profile.get("enforce_style") and source_violation(path, content):
             return deny(agent)
     if not command.startswith("*** Begin Patch"):
         shell = shell_rule(command, base, policy)
@@ -163,12 +178,8 @@ def inspect_event(
             )
             if protected(candidate, private, exceptions):
                 return deny(agent)
-    for field, value in args.items():
-        if (
-            isinstance(value, str)
-            and field.endswith(("path", "file", "directory", "dir"))
-            and protected(base / Path(value).expanduser(), private, exceptions)
-        ):
+    for value in file_paths(args):
+        if protected(base / Path(value).expanduser(), private, exceptions):
             return deny(agent)
     return deny(agent, True) if level == "ask" else {}
 

@@ -47,5 +47,11 @@
     "git.push": "ask",
     "production": "block",
     "secrets": "block"
-  }
+  },
+  "hooks": [],
+  "upstream": [],
+  "browser": "none",
+  "repo_worktrees": {},
+  "mcp_bindings": {},
+  "enforce_style": false
 }

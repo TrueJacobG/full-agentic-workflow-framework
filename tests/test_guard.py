@@ -206,6 +206,7 @@ def test_ticket_permissions(cmd: str, expect: bool) -> None:
 )
 def test_guard_added_source(content: str) -> None:
     p = json.loads(Path("profile.example.json").read_text())
+    p["enforce_style"] = True
     for event in [
         {
             "tool_name": "apply_patch",
@@ -270,3 +271,36 @@ def test_registered_actions() -> None:
     for cmd in ["phrase push", "docker compose stop"]:
         assert evaluate("codex", {"tool_input": {"command": cmd}}, p)
     assert not evaluate("codex", {"tool_input": {"command": "phrase pull"}}, p)
+
+
+def test_tool_block_wins_over_confirmation() -> None:
+    data = json.loads(Path("profile.example.json").read_text())
+    data.update(packs=["jira"], permissions={"tool": "block", "jira.edit": "ask"})
+    event = {"tool_name": "mcp__ff-jira__edit", "tool_input": {}}
+    assert evaluate("agy", event, data)["decision"] == "deny"
+
+
+def test_repo_owned_style_and_nested_paths() -> None:
+    data = json.loads(Path("profile.example.json").read_text())
+    assert not evaluate(
+        "claude", {"tool_input": {"path": "x.ts", "content": "enum Type {}"}}, data
+    )
+    assert evaluate("claude", {"tool_input": {"edits": [{"path": ".env"}]}}, data)
+
+
+def test_dispatch_and_mcp_binding() -> None:
+    data = json.loads(Path("profile.example.json").read_text())
+    tool = "mcp__ff-context7__query-docs"
+    data.update(
+        packs=["context7", "actions"],
+        permissions={"context7.docs": "allow", "actions.dispatch": "block"},
+    )
+    assert evaluate(
+        "claude", {"tool_input": {"command": "gh workflow run deploy"}}, data
+    )
+    assert evaluate(
+        "claude", {"tool_input": {"command": "gh extension run anything"}}, data
+    )
+    assert evaluate("claude", {"tool_name": tool}, data)
+    data["mcp_bindings"] = {tool: "docs"}
+    assert not evaluate("claude", {"tool_name": tool}, data)

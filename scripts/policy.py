@@ -100,11 +100,32 @@ def validate(data: dict[str, Any]) -> None:
         "hooks",
         "upstream",
         "browser",
+        "repo_worktrees",
+        "mcp_bindings",
+        "enforce_style",
     } != set(choices) | arrays | {
         "permissions",
         "pattern",
     }:
         raise ValueError("Use the exact fields in profile.example.json")
+    overrides = data.get("repo_worktrees", {})
+    bindings = data.get("mcp_bindings", {})
+    if type(data.get("enforce_style", False)) is not bool:
+        raise ValueError("Invalid style switch")
+    if not isinstance(overrides, dict) or not all(
+        Path(k).is_absolute()
+        and ".." not in Path(k).parts
+        and v in choices["worktrees"]
+        for k, v in overrides.items()
+    ):
+        raise ValueError("Invalid repository worktree strategy")
+    if not isinstance(bindings, dict) or not all(
+        re.fullmatch(r"mcp__ff-[a-z0-9-]+__[a-z0-9_-]+", k)
+        and isinstance(v, str)
+        and re.fullmatch("[a-z0-9_-]+", v)
+        for k, v in bindings.items()
+    ):
+        raise ValueError("Invalid MCP binding")
     for key, options in choices.items():
         if data[key] not in options:
             raise ValueError("Invalid " + key)
