@@ -66,6 +66,7 @@ def choose(strategy: str, occupied: bool, existing: bool) -> str:
 
 def survey(roots: list[Path], private: list[Path]) -> dict[str, dict[str, Any]]:
     result: dict[str, dict[str, Any]] = {}
+    private = private + [p.resolve() for p in private]
     for root in roots:
         if not root.is_dir() or root.is_symlink() or protected(root, private):
             raise ValueError("Unavailable or protected workspace")
@@ -93,20 +94,21 @@ def survey(roots: list[Path], private: list[Path]) -> dict[str, dict[str, Any]]:
             record = result[str(repo)]
             for name in sorted(files):
                 file = directory / name
-                if file.is_symlink() or name.startswith(".env"):
-                    continue
                 if (
-                    name in SIGNALS
-                    or name.startswith(
-                        (
-                            "vite.config.",
-                            "eslint.config.",
-                            "prettier.config.",
-                            "cypress.config.",
-                            "playwright.config.",
-                        )
+                    file.is_symlink()
+                    or name.startswith(".env")
+                    or protected(file, private)
+                ):
+                    continue
+                if name in SIGNALS or name.startswith(
+                    (
+                        "vite.config.",
+                        "eslint.config.",
+                        "prettier.config.",
+                        "cypress.config.",
+                        "playwright.config.",
                     )
-                ) and not protected(file, private):
+                ):
                     record["signals"].append(str(file.relative_to(repo)))
                 if file.suffix in LANG:
                     record["languages"][LANG[file.suffix]] += 1

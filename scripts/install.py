@@ -76,11 +76,21 @@ def store(home: Path) -> Path:
     return root
 
 
-def state(home: Path) -> dict[str, Any]:
+def snapshot_data(home: Path) -> dict[str, Any]:
     file = store(home) / "state.json"
     if file.is_symlink():
         raise ValueError("Invalid state")
     data: dict[str, Any] = json.loads(file.read_text()) if file.exists() else {}
+    return data
+
+
+def approved(home: Path) -> dict[str, Any]:
+    profile: dict[str, Any] = snapshot_data(home).get("profile", {})
+    return profile
+
+
+def state(home: Path) -> dict[str, Any]:
+    data: dict[str, Any] = snapshot_data(home).get("files", {})
     for rel in data:
         check(home, home / rel)
     return data
@@ -155,7 +165,12 @@ def restore(home: Path, keep: set[Path] | None = None) -> Changes:
     return result
 
 
-def apply(home: Path, changes: Changes, remove: set[Path] | None = None) -> None:
+def apply(
+    home: Path,
+    changes: Changes,
+    remove: set[Path] | None = None,
+    profile: dict[str, Any] | None = None,
+) -> None:
     if not changes:
         return
     root = store(home)
@@ -167,6 +182,7 @@ def apply(home: Path, changes: Changes, remove: set[Path] | None = None) -> None
     snapshot = root / "updates" / run
     if snapshot.resolve() != snapshot:
         raise ValueError("Unsafe backup path")
+    modes: dict[Path, int] = {}
     for path in changes:
         check(home, path)
         if read(path) != changes.before[path]:
@@ -178,14 +194,24 @@ def apply(home: Path, changes: Changes, remove: set[Path] | None = None) -> None
         if target.resolve() != target:
             raise ValueError("Unsafe backup path")
         old = changes.before[path]
+        mode = (
+            path.stat().st_mode & 0o777
+            if old is not None and not path.is_symlink()
+            else 0o600
+        )
         if old is not None:
             write(target, old, backup=True)
         if remove and path in remove:
+            modes[path] = managed[rel]["mode"]
             del managed[rel]
         else:
             managed[rel] = dict(
                 entry
-                or {"original": str(original.relative_to(root)), "hash": digest(old)},
+                or {
+                    "mode": mode,
+                    "original": str(original.relative_to(root)),
+                    "hash": digest(old),
+                },
                 expected=digest(changes[path]),
             )
     written = []
@@ -193,7 +219,12 @@ def apply(home: Path, changes: Changes, remove: set[Path] | None = None) -> None
         for path, value in changes.items():
             write(path, value)
             written.append(path)
-        write(root / "state.json", json.dumps(managed, indent=2))
+            if path in modes and value is not None and not path.is_symlink():
+                path.chmod(modes[path] & 0o777)
+        write(
+            root / "state.json",
+            json.dumps({"files": managed, "profile": profile or {}}, indent=2),
+        )
     except OSError:
         for path in reversed(written):
             write(path, changes.before[path])

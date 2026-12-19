@@ -47,3 +47,29 @@ def test_unknown_event() -> None:
         ]
         == "deny"
     )
+
+
+def test_notes_about_git_are_allowed() -> None:
+    profile = json.loads(Path("profile.example.json").read_text())
+    profile["permissions"]["git.commit"] = "block"
+    assert (
+        evaluate(
+            "claude",
+            {"tool_name": "Write", "tool_input": {"content": "commit policy"}},
+            profile,
+        )
+        == {}
+    )
+    assert (
+        evaluate(
+            "claude",
+            {"tool_name": "Bash", "tool_input": {"command": "echo commit"}},
+            profile,
+        )
+        == {}
+    )
+    assert evaluate(
+        "claude",
+        {"tool_name": "Bash", "tool_input": {"command": "git 'commit'"}},
+        profile,
+    )

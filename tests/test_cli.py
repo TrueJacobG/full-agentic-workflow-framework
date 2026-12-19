@@ -51,3 +51,24 @@ def test_cli_detect(
 def test_missing_profile(tmp_path: Path) -> None:
     with pytest.raises(ValueError):
         run(tmp_path, tmp_path, "install", True)
+
+
+def test_candidate_does_not_change_guard(tmp_path: Path) -> None:
+    from scripts.install import approved
+
+    repo = tmp_path / "ff"
+    home = tmp_path / "home"
+    home.mkdir()
+    (repo / "core").mkdir(parents=True)
+    (repo / "core/session.md").write_text("rules")
+    (repo / "local").mkdir()
+    data = json.loads(Path("profile.example.json").read_text())
+    data.update(skills=[], agents=["codex"])
+    data["permissions"]["git.commit"] = "block"
+    file = repo / "local/profile.json"
+    file.write_text(json.dumps(data))
+    run(repo, home, "install", True, lambda q: "APPLY")
+    data["permissions"]["git.commit"] = "allow"
+    file.write_text(json.dumps(data))
+    run(repo, home, "update", True, lambda q: "no")
+    assert approved(home)["permissions"]["git.commit"] == "block"

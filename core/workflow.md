@@ -1,6 +1,6 @@
 # Working a task
 
-Read the local machine profile once. Read only the sections below relevant to this task. Mandatory policies and explicit limits win. Honor repository rules and automated checks, then consistent local patterns, then personal selections, FF recommendations and individual skill suggestions. Surface conflicts before acting. A lower level cannot relax a mandatory protection. A user can always stop or narrow the work.
+Use only the settings from the approved client instructions. Consult local/index.md if present for authorized private overrides. Read only the sections below relevant to this task. Mandatory policies and explicit limits win. Honor repository rules and automated checks, then consistent local patterns, then personal selections, FF recommendations and individual skill suggestions. Surface conflicts before acting. A lower level cannot relax a mandatory protection. A user can always stop or narrow the work.
 
 ## Intake
 

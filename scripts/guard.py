@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from .install import approved
 from .policy import AGENTS, decision, protected, validate
 
 REASON = "FF denied this action. Check the local policy and client controls."
@@ -42,7 +43,15 @@ def evaluate(
         args = json.loads(args)
     if not isinstance(args, dict):
         return deny(agent)
-    raw = json.dumps(args, ensure_ascii=False)
+    command = " ".join(
+        v
+        for k, v in args.items()
+        if isinstance(v, str)
+        and k.lower() in {"cmd", "command", "commandline", "command_line", "script"}
+    )
+    tokens = shlex.split(command)
+    words = " ".join(tokens)
+    raw = words if re.search(r"\bgit\b", words) else ""
     policy = profile["permissions"]
     tool = str(event.get("toolName", event.get("tool_name", ""))).lower()
     if decision(policy, "tool." + tool) == "block":
@@ -63,7 +72,7 @@ def evaluate(
     ):
         if decision(policy, "git." + op) == "block" and re.search(
             r"\b" + op + r"\b",
-            raw.replace("_", " ") + " " + tool.replace("_", " "),
+            raw + " " + tool.replace("_", " "),
             re.IGNORECASE,
         ):
             return deny(agent)
@@ -93,11 +102,9 @@ def main() -> None:
         raise SystemExit(2)
     result = deny(agent)
     try:
-        file = Path(__file__).resolve().parents[1] / "local/profile.json"
-        if file.resolve() == file:
-            result = evaluate(
-                agent, json.loads(sys.stdin.read()), json.loads(file.read_text())
-            )
+        result = evaluate(
+            agent, json.loads(sys.stdin.read()), approved(Path.home().resolve())
+        )
     except (ValueError, TypeError, RuntimeError, OSError, KeyError):
         pass
     print(json.dumps(result))

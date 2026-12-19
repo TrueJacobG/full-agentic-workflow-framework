@@ -21,3 +21,13 @@ def test_inventory(tmp_path: Path) -> None:
     assert choose("direct", True, False) == "ask"
     assert choose("always", False, True) == "resume after ownership check"
     assert choose("adaptive", False, False) == "direct"
+
+
+def test_private_alias(tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    (repo / ".git").mkdir(parents=True)
+    alias = tmp_path / "hidden"
+    alias.symlink_to(repo)
+    assert survey([tmp_path], [alias]) == {}
+    (repo / "private.ts").touch()
+    assert survey([tmp_path], [repo / "private.ts"])[str(repo)]["languages"] == {}
