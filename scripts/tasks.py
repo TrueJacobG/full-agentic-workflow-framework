@@ -1,0 +1,213 @@
+import argparse
+import fcntl
+import json
+import os
+import re
+import sys
+from pathlib import Path
+from typing import Any
+
+from .discovery import choose
+from .extensions import git
+from .install import approved, digest, write
+from .policy import decision, protected, validate
+
+MARK = "<!-- FF current task -->"
+FIELDS = [
+    "objective",
+    "references",
+    "decisions",
+    "findings",
+    "plan",
+    "progress",
+    "questions",
+    "gaps",
+    "result",
+    "next",
+]
+
+
+def ticket(key: str) -> bool:
+    return bool(re.fullmatch("[A-Z][A-Z0-9_]*-[0-9]+", key))
+
+
+def slug(key: str) -> bool:
+    return bool(re.fullmatch("[a-z0-9]+(?:-[a-z0-9]+)*", key))
+
+
+def branch(data: dict[str, Any], key: str) -> str:
+    mode = data["branch"]
+    label = "ticket" if ticket(key) else "slug"
+    if (not ticket(key) and not slug(key)) or mode not in {"custom", label}:
+        raise ValueError("Use the configured ticket or slug")
+    name = data["pattern"].replace("{" + label + "}", key) if mode == "custom" else key
+    if (
+        key not in name
+        or not re.fullmatch("[a-zA-Z0-9][a-zA-Z0-9_/-]*", name)
+        or "//" in name
+        or name.endswith("/")
+        or name in {"main", "master"}
+    ):
+        raise ValueError("Invalid branch")
+    return name
+
+
+def paths(data: dict[str, Any], key: str) -> list[Path]:
+    return [Path(p).expanduser().resolve() for p in data[key]]
+
+
+def workspace(
+    data: dict[str, Any], repo: Path, key: str, default: str, busy: bool
+) -> dict[str, str]:
+    validate(data)
+    if (
+        not any(repo.is_relative_to(r) for r in paths(data, "roots"))
+        or repo != repo.resolve()
+        or protected(repo, paths(data, "private") + paths(data, "vaults"))
+    ):
+        raise ValueError("Outside approved repositories")
+    if not (repo / ".git").is_dir() or (repo / ".git").is_symlink():
+        raise ValueError("Use the primary repository root")
+    name = branch(data, key)
+    if name == default:
+        raise ValueError("Cannot work on default branch")
+    worktrees = git(repo, "worktree", "list", "--porcelain", "-z").split("\0\0")
+    for record in worktrees:
+        if "branch refs/heads/" + name in record.split("\0"):
+            return {
+                "action": choose(data["worktrees"], True, True),
+                "branch": name,
+                "directory": record.split("\0")[0].removeprefix("worktree "),
+            }
+    current = git(repo, "branch", "--show-current").strip()
+    occupied = busy or current != default or bool(git(repo, "status", "--porcelain"))
+    action = choose(data["worktrees"], occupied, False)
+    folder = repo / ".worktrees" / key if action == "isolate" else repo
+    if (
+        folder.resolve() != folder
+        or (action == "isolate" and folder.exists())
+        or git(repo, "branch", "--list", name).strip()
+    ):
+        action = "ask"
+    if decision(data["permissions"], "git.worktree") == "block" and action == "isolate":
+        action = "ask"
+    return {"action": action, "branch": name, "directory": str(folder)}
+
+
+def note_path(data: dict[str, Any], index: int, key: str) -> Path:
+    if not (slug(key) or ticket(key)) or not 0 <= index < len(data["vaults"]):
+        raise ValueError("Invalid task or vault")
+    root = Path(data["vaults"][index]).expanduser()
+    dest = root / "Tasks" / (key + ".md")
+    if (
+        not root.is_dir()
+        or dest.resolve() != dest
+        or protected(dest, paths(data, "private"))
+    ):
+        raise ValueError("Protected note")
+    return dest
+
+
+def render_note(key: str, fields: dict[str, Any]) -> str:
+    if (
+        not isinstance(fields, dict)
+        or not fields.get("objective")
+        or set(fields) - set(FIELDS)
+    ):
+        raise ValueError("Provide a current objective and supported fields")
+    lines = [MARK, "# " + key]
+    for title in FIELDS:
+        if title not in fields:
+            continue
+        value = fields[title]
+        items = [value] if isinstance(value, str) else value
+        if not isinstance(items, list) or not all(
+            isinstance(s, str) and s.isprintable() for s in items
+        ):
+            raise ValueError("Use short plain lines")
+        lines += ["", "## " + title.title(), *["- " + v for v in items]]
+    text = "\n".join(lines) + "\n"
+    if len(text) > 8000:
+        raise ValueError("Summarize instead of storing a transcript")
+    return text
+
+
+def note(
+    data: dict[str, Any],
+    index: int,
+    key: str,
+    fields: dict[str, Any],
+    expected: str,
+    apply: bool,
+) -> str:
+    validate(data)
+    dest = note_path(data, index, key)
+    policy = data["permissions"]
+    if decision(policy, "obsidian.read") == "block":
+        raise ValueError("Reading notes is blocked")
+    if dest.exists() and (
+        not dest.is_file() or dest.stat().st_size > 10000 or dest.stat().st_nlink != 1
+    ):
+        raise ValueError("Unexpected note")
+    old = dest.read_text() if dest.exists() else None
+    if old is not None and not old.startswith(MARK + "\n"):
+        raise ValueError("Preserve existing human notes")
+    if not apply:
+        return digest(old)
+    if digest(old) != expected:
+        raise ValueError("Note changed. Reconcile before saving")
+    if (
+        decision(policy, "obsidian.create" if old is None else "obsidian.write")
+        != "allow"
+    ):
+        raise ValueError("Explicit note permission required")
+    text = render_note(key, fields)
+    write(dest, text)
+    return digest(text)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("action", choices=["workspace", "note"])
+    parser.add_argument("key")
+    parser.add_argument("--repo", type=Path)
+    parser.add_argument("--base")
+    parser.add_argument("--busy", action="store_true")
+    parser.add_argument("--vault", type=int, default=0)
+    parser.add_argument("--apply-version")
+    args = parser.parse_args()
+    data = approved(Path.home().resolve())
+    validate(data)
+    if args.action == "workspace":
+        if not args.repo or not args.base:
+            parser.error("Provide --repo and --base")
+        print(
+            json.dumps(
+                workspace(data, args.repo.absolute(), args.key, args.base, args.busy)
+            )
+        )
+        return
+    lock = os.open(Path.home(), os.O_RDONLY)
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        print(
+            note(
+                data,
+                args.vault,
+                args.key,
+                json.load(sys.stdin) if args.apply_version else {},
+                args.apply_version or "",
+                bool(args.apply_version),
+            )
+        )
+    finally:
+        os.close(lock)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, RuntimeError):
+        sys.exit(
+            "Stopped. Check the applied policy, destination, input and current revision."
+        )
