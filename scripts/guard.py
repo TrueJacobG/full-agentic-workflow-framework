@@ -146,7 +146,7 @@ def inspect_event(
         if shell == "ask":
             level = shell
         for token in shlex.split(command.replace("=", " ")):
-            path = (
+            candidate = (
                 base
                 / Path(token.replace("$HOME/", str(Path.home()) + "/")).expanduser()
             )
