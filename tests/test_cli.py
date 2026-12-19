@@ -84,3 +84,32 @@ def test_candidate_does_not_change_guard(tmp_path: Path) -> None:
     file.write_text(json.dumps(data))
     with pytest.raises(ValueError):
         run(repo, home, "update", False)
+
+
+def test_replacement_and_policy_preflight(tmp_path: Path) -> None:
+    repo = tmp_path / "ff"
+    home = tmp_path / "home"
+    dest = home / ".claude/CLAUDE.md"
+    dest.parent.mkdir(parents=True)
+    dest.write_text("human")
+    (repo / "core").mkdir(parents=True)
+    (repo / "core/session.md").write_text("rules")
+    (repo / "local").mkdir()
+    file = repo / "local/profile.json"
+    data = json.loads(Path("profile.example.json").read_text())
+    data.update(
+        agents=["claude"], skills=[], mode="replace", private=["/workspace/hidden"]
+    )
+    file.write_text(json.dumps(data))
+    run(repo, home, "install", True, lambda q: "no" if "CLAUDE.md" in q else "APPLY")
+    assert dest.read_text() == "human"
+    run(repo, home, "install", True, lambda q: "APPLY")
+    assert "/workspace/hidden" not in dest.read_text()
+    data["permissions"]["git.push"] = "allow"
+    file.write_text(json.dumps(data))
+    old = dest.read_text()
+    run(repo, home, "update", True, lambda q: "no" if "git.push" in q else "APPLY")
+    assert dest.read_text() == old
+    next((home / ".ff-backups/original").rglob("CLAUDE.md")).write_text("edited")
+    with pytest.raises(ValueError, match="damaged"):
+        run(repo, home, "doctor", False)

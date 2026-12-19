@@ -10,7 +10,19 @@ from typing import Any
 
 from .discovery import survey
 from .extensions import fetch, registrations, selected, verify
-from .install import LINK, SKILLS, apply, approved, digest, doctor, plan, restore, write
+from .install import (
+    LINK,
+    SKILLS,
+    Changes,
+    apply,
+    approved,
+    digest,
+    doctor,
+    plan,
+    restore,
+    state,
+    write,
+)
 from .policy import AGENTS, protected, validate
 from .setup import check_choices, configure, connections
 
@@ -31,7 +43,21 @@ def render(repo: Path, home: Path, data: dict[str, Any]) -> dict[Path, str]:
     instructions += "\nApproved profile fingerprint " + digest(
         json.dumps(data, sort_keys=True)
     )
-    instructions += "\n" + json.dumps(data, sort_keys=True)
+    instructions += "\nBefore accessing files or services run python3 -m scripts.cli policy from the FF root for the applied restrictions. Keep paths private. Stop if unavailable."
+    instructions += "\n" + json.dumps(
+        {
+            k: data[k]
+            for k in (
+                "environment",
+                "skills",
+                "branch",
+                "worktrees",
+                "cleanup",
+                "packs",
+            )
+        },
+        sort_keys=True,
+    )
     wanted = registrations(repo, home, data.get("hooks", []))
     upstream = {
         k: verify(repo, v) for k, v in selected(repo, data.get("upstream", [])).items()
@@ -51,10 +77,61 @@ def locations(data: dict[str, Any], key: str) -> list[Path]:
     return [Path(name).expanduser() for name in data[key]]
 
 
+def conflicts(
+    home: Path, changes: Changes, previous: dict[str, Any], data: dict[str, Any]
+) -> list[str]:
+    managed = state(home)
+    prompts = []
+    for path, old in changes.before.items():
+        name = str(path.relative_to(home))
+        if old is not None and (
+            name not in managed
+            or (data["mode"] == "replace" and previous.get("mode") == "integrate")
+        ):
+            prompts.append(f"Reconcile existing {name} in {data['mode']} mode")
+    if previous:
+        before = previous["permissions"]
+        after = data["permissions"]
+        for key in sorted(before.keys() | after.keys()):
+            if before.get(key) != after.get(key):
+                prompts.append(
+                    f"{key} from {before.get(key, 'unset')} to {after.get(key, 'unset')}"
+                )
+        for key in (
+            "private",
+            "exceptions",
+            "hooks",
+            "roots",
+            "vaults",
+            "upstream",
+            "mcp_bindings",
+            "enforce_style",
+            "environment",
+        ):
+            if previous.get(key) != data.get(key):
+                prompts.append(f"Review changes to {key} in the local profile")
+    return prompts
+
+
 def run(
     repo: Path, home: Path, action: str, commit: bool, ask: Callable[[str], str] = input
 ) -> int:
     local = repo / "local"
+    prompts: list[str] = []
+    if action == "policy":
+        current = approved(home)
+        validate(current)
+        print(
+            json.dumps(
+                {
+                    k: v
+                    for k, v in current.items()
+                    if k not in {"skills", "agents", "upstream", "repo_worktrees"}
+                },
+                indent=2,
+            )
+        )
+        return 0
     if action == "configure":
         if (
             local.resolve() != local
@@ -123,15 +200,35 @@ def run(
             return 0
         if action == "doctor":
             print("Detected clients:", [a for a in AGENTS if shutil.which(a)])
+            print(
+                "Selected clients missing on PATH:",
+                [a for a in data["agents"] if not shutil.which(a)],
+            )
+            print(
+                "No managed hook requested:",
+                sorted(set(data["agents"]) - set(data.get("hooks", []))),
+            )
+            print(
+                "Pack CLIs missing on PATH:",
+                [
+                    k
+                    for k, v in connections(repo, data).items()
+                    if v["cli"] and not v["installed"]
+                ],
+            )
             if doctor(home):
                 print("Managed file drift. Resolve before changing files.")
                 return 1
         wanted = render(repo, home, data)
         changes = plan(home, wanted, data["mode"])
-        extra = restore(home, set(wanted))
+        extra = restore(home)
+        for path in set(wanted).intersection(extra):
+            del extra[path]
+            del extra.before[path]
         remove = set(extra)
         changes.update(extra)
         changes.before.update(extra.before)
+        prompts = conflicts(home, changes, previous, data)
         print(
             "Review permissions, shared skills, external vault access and hooks separately. Markdown does not enforce policy."
         )
@@ -144,12 +241,19 @@ def run(
             else "modify"
         )
         print(op, path.relative_to(home))
+    for prompt in prompts:
+        print(prompt)
     if action == "doctor":
         print("Managed files only. Verify provider access and policy in each client.")
         return int(bool(changes))
     if not changes:
         print("No file changes.")
         return 0
+    if commit and any(
+        ask(prompt + ". Type APPLY to accept: ") != "APPLY" for prompt in prompts
+    ):
+        print("No changes applied. Resolve the conflict first.")
+        return 1
     if (
         commit
         and ask("After reviewing the files and preflight, type APPLY: ") == "APPLY"
@@ -167,6 +271,7 @@ def main() -> int:
         "action",
         choices=[
             "configure",
+            "policy",
             "packs",
             "stage",
             "detect",
