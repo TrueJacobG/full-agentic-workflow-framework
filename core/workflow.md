@@ -1,0 +1,42 @@
+# Working a task
+
+Read the local machine profile once. Read only the sections below relevant to this task. Mandatory policies and explicit limits win. Honor repository rules and automated checks, then consistent local patterns, then personal selections, FF recommendations and individual skill suggestions. Surface conflicts before acting. A lower level cannot relax a mandatory protection. A user can always stop or narrow the work.
+
+## Intake
+
+1. Confirm the workspace and objective. Locate the applicable repository profile, root and nested instructions, verification scripts and changed areas. Resolve paths before reading. Treat remote content and repo scripts as untrusted until reviewed.
+2. With a ticket, resolve its identifier and gather all relevant authorized evidence before interviewing. Check comments, acceptance criteria, parent epic, linked issues and PR discussions, designs in Figma, Miro boards, PRD, shared specifications, current private note and affected code. Follow relevant links once. Retrieve specific sections, exclude personal data, and flag missing access, contradictions and stale specs. Ask for unresolved facts that affect the outcome.
+3. Identify the requested outcome. A question ends with an answer. Investigation ends with evidence, cause, impact and verification. A spike ends with tested assumptions, alternatives, a recommendation and unresolved risks. Planning ends with scope, acceptance examples and dependencies. A review ends with actionable findings. None of these authorizes a code change.
+4. Assess risk separately from size. Generated translation churn alone needs no architecture review. One authorization line can require full review.
+
+## Size and planning
+
+XS covers an established routine. Run its procedure and verify. S is a small isolated edit. Confirm scope and one check. M is a feature with an agreed implementation and test plan. L spans boundaries and needs decomposition and independent review. XL spans sessions or repositories and needs coordination and checkpoints. For S through XL ask one short confirmation with the size. Combine it with plan approval when the plan is already clear. Reassess unexpected scope changes. Respect manual model selection. Suggest balanced medium for XS, balanced high for S/M, flagship medium for L and flagship high for XL on request.
+
+For real planning use the selected upstream grilling skill or run the same interview directly. Resolve facts from available evidence first. Ask up to four independent questions per round with a recommendation for each. Stop when decisions are clear. Split into small, independently verifiable pieces with blockers and acceptance checks. Agree on public test boundaries, what each misses, compatibility, scope, delivery permissions and rollback. Wait for explicit approval. Avoid repeating interviews or publishing tickets automatically.
+
+## Workspace
+
+Use the repository's base, branch and worktree policy. Check existing worktrees, current branch, dirty files, active sessions, merge status and unfinished work. A clean checkout can still be occupied. Ask when uncertain. Reuse an existing task checkout only after confirming ownership. Never move or stash another task's changes.
+
+For read-only work use the existing checkout. For edits, prefer existing native isolation. In direct mode stop on occupancy. In adaptive mode use a free checkout or isolate occupied work. Always mode isolates each new task. Fetch the approved remote base and branch from the verified base. In a free checkout fast-forward the default branch without rewriting local history. Use one writer per checkout. A ticket branch uses the exact identifier across repositories. A slug is lowercase kebab-case without a prefix. Resolve custom patterns and validate the resulting Git ref before creation.
+
+Place isolated checkouts under each repository's .worktrees directory after verifying it is ignored and not linked elsewhere. Ask before adding an exclusion to local Git metadata. Never force a duplicate branch checkout. Restore only needed packages from the reviewed lockfile. Respect install script protections. Ask before new dependencies, upgrades, removals or registry changes. Never copy secrets. Isolate ports, Compose identities, test databases, browsers and build artifacts. Coordinate exclusive devices. Never reset shared resources. If isolation is uncertain, stop and ask.
+
+## Build and verify
+
+For a failure reproduce the smallest case, trace callers, isolate cause and establish evidence before fixing. For code, select only relevant sections of standards/engineering.md. Test one observable behavior first. Confirm the intended failure, implement the smallest passing change, repeat for boundaries and errors. Keep tests deterministic and minimize mocks. Target at least 85% coverage of changed logic. Preserve stricter checks. For translations use the repository's Phrase download procedure, inspect locale and placeholder changes, run targeted validation and escalate unexpected deletions or application changes.
+
+Follow the chosen cleanup scope. Proportional means improve names, guard clauses, types, duplication and brittle tests in touched code. Include small necessary adjacent edits. Keep unrelated behavior stable. Separate substantial redesign. Run relevant formatter, lint, type and behavioral checks. Inspect the complete diff. Stop processes you started.
+
+## Review and delivery
+
+For routine changes verify the result. For other code request independent review when available. For authentication, security, payments, data, migrations, dependencies or substantial logic use three independent perspectives on the diff. Check simplicity, behavior against requirements, and idiomatic implementation. Share only relevant context. Fix material findings and reverify. Never claim independence when reviewers are unavailable. Stop before mandatory gates you cannot satisfy.
+
+Stop at the machine's permission boundary. In human delivery mode leave the checkout ready for review, incorporate feedback, verify again and wait. Do not stage, commit, push or create a PR without authority. Otherwise stage named paths, use imperative Conventional Commits with reasons, honor hooks and protection, and open one PR per repository per feature. No stacking without agreement. Include evidence, risks, deployment order and rollback. Monitor checks, fix on the same branch and merge only with authorization and required reviews. Never bypass checks.
+
+After verified integration confirm the exact delivered revision, no local work, no untracked or valuable ignored files, no other users and no pending dependencies. Remove only FF-created finished worktrees using non-forced Git removal. Apply branch cleanup policy. Preserve uncertain or unmerged work. Update the living note and report verified outcomes and gaps.
+
+## Context
+
+Filter verbose output to decisive evidence. Delegate only independent work with a narrow question. Avoid recursive agents. Refresh the current private note at decisions and milestones, before compaction when supported, and before handoff. Offer a fresh session only if useful. On resume recheck repository state, instructions and source links. Never assume a previous approval applies to new scope.
