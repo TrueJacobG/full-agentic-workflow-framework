@@ -114,12 +114,73 @@ def test_custom_delivery() -> None:
     from scripts.setup import delivery
 
     data = json.loads(Path("profile.example.json").read_text())
-    answers = iter(["custom", "allow", "block", "block", "block", "ask", "block"])
+    answers = iter(
+        ["custom", "allow", "block", "block", "block", "ask", "block", "allow", "ask"]
+    )
     delivery(data, lambda _: next(answers))
     validate(data)
     assert data["permissions"]["git.add"] == "allow"
     assert data["permissions"]["git.commit"] == "block"
     assert data["permissions"]["github.create"] == "ask"
+    assert data["permissions"]["git.chain"] == "allow"
+    assert data["permissions"]["git.stage_all"] == "ask"
+
+
+def test_given_default_delivery_when_configured_then_chain_and_stage_all_stay_blocked() -> (
+    None
+):
+    from scripts.setup import delivery
+
+    data = json.loads(Path("profile.example.json").read_text())
+    del data["permissions"]["git.chain"]
+    delivery(data, lambda _: "")
+    assert data["permissions"]["git.chain"] == "block"
+    assert data["permissions"]["git.stage_all"] == "block"
+
+
+def test_given_custom_delivery_when_blank_answers_then_chain_and_stage_all_stay_blocked() -> (
+    None
+):
+    from scripts.setup import delivery
+
+    data = json.loads(Path("profile.example.json").read_text())
+    answers = iter(["custom"] + [""] * 8)
+    delivery(data, lambda _: next(answers))
+    assert data["permissions"]["git.chain"] == "block"
+    assert data["permissions"]["git.stage_all"] == "block"
+
+
+def test_given_employer_block_on_chain_when_custom_delivery_then_not_asked_or_relaxed() -> (
+    None
+):
+    from scripts.setup import delivery
+
+    data = json.loads(Path("profile.example.json").read_text())
+    data["environment"] = "work"
+    seen: list[str] = []
+
+    def respond(question: str) -> str:
+        seen.append(question)
+        if "Mandatory" in question:
+            return "git.chain"
+        return "custom" if "defaults or custom" in question else "allow"
+
+    delivery(data, respond)
+    validate(data)
+    assert data["permissions"]["git.chain"] == "block"
+    assert not any(q.startswith("git.chain") for q in seen)
+    assert any(q.startswith("git.stage_all") for q in seen)
+    assert data["permissions"]["git.stage_all"] == "allow"
+
+
+def test_given_git_group_block_when_custom_delivery_then_opt_ins_stay_blocked() -> None:
+    from scripts.setup import delivery
+
+    data = json.loads(Path("profile.example.json").read_text())
+    data["permissions"]["git"] = "block"
+    delivery(data, lambda q: "custom" if "defaults or custom" in q else "allow")
+    assert data["permissions"]["git.chain"] == "block"
+    assert data["permissions"]["git.stage_all"] == "block"
 
 
 def test_reject_unknown_employer_block() -> None:

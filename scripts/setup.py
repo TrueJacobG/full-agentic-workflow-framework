@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Any
 
 from .extensions import selected
-from .policy import AGENTS, DELIVERY, decision, validate
+from .policy import AGENTS, DELIVERY, OPT_IN, decision, validate
 from .standards import catalog
 
 Ask = Callable[[str], str]
@@ -56,15 +56,19 @@ def check_choices(repo: Path, data: dict[str, Any]) -> None:
         raise ValueError("Unknown pack. Register private tools through ff-personalize.")
     mandatory = set(data.get("mandatory_blocks", []))
     if mandatory:
-        supported = set(DELIVERY) | {
-            "git",
-            "github",
-            "dependencies",
-            "dependencies.restore",
-            "dependencies.add",
-            "production",
-            "secrets",
-        }
+        supported = (
+            set(DELIVERY)
+            | set(OPT_IN)
+            | {
+                "git",
+                "github",
+                "dependencies",
+                "dependencies.restore",
+                "dependencies.add",
+                "production",
+                "secrets",
+            }
+        )
         for name, (_, reads, writes, _, _) in packs(repo).items():
             supported.add(name)
             supported.update(name + "." + op for op in (reads + " " + writes).split())
@@ -152,6 +156,12 @@ def delivery(data: dict[str, Any], ask: Ask) -> None:
         elif custom == "custom":
             default = ask(f"{key} allow/ask/block [{default}] ") or default
         policy[key] = default
+    for key in OPT_IN:
+        locked = key in data["mandatory_blocks"] or policy.get("git") == "block"
+        choice = policy.get(key, "block")
+        if custom == "custom" and not locked:
+            choice = ask(f"{key} allow/ask/block [{choice}] ") or choice
+        policy[key] = "block" if locked else choice
     if policy.get("github.push") != "block" and decision(policy, "git.push") == "block":
         print("git.push block also prohibits github.push")
         policy["github.push"] = "block"

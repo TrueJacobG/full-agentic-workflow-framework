@@ -3,7 +3,7 @@ import re
 import shlex
 import subprocess
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from .policy import LINT_DIRECTIVE, decision
@@ -36,6 +36,49 @@ REMOTE_CHANGES = (
     ["rename"],
     ["set-branches"],
 )
+CHAIN_SEPARATORS = {"&&", ";", ""}
+CONTROL_WORDS = {
+    "if",
+    "then",
+    "else",
+    "elif",
+    "fi",
+    "for",
+    "while",
+    "until",
+    "do",
+    "done",
+    "case",
+    "esac",
+    "select",
+    "function",
+    "time",
+    "!",
+    "{",
+    "}",
+    "coproc",
+    "eval",
+    "source",
+    ".",
+    "exec",
+    "trap",
+    "builtin",
+    "command",
+}
+HEAD_CHANGING = {
+    "checkout",
+    "switch",
+    "merge",
+    "rebase",
+    "reset",
+    "pull",
+    "cherry-pick",
+    "bisect",
+    "branch",
+    "symbolic-ref",
+    "?",
+}
+UNRESOLVED_DIRECTORY = re.compile(r"[$`~*?\[\]{}\\!\s]")
 PROGRAM_FLAGS = ("--upload-pack", "--receive-pack", "--exec")
 WRITING_FLAGS = ("--remote", "--output", "-o")
 READ_ONLY_GIT = {
@@ -96,6 +139,13 @@ class Shell:
     policy: dict[str, str]
     compound: bool
     env: Mapping[str, str]
+    settled: bool = True
+
+
+@dataclass(frozen=True)
+class Step:
+    part: list[str]
+    cwd: Path | None
 
 
 def tokenize(text: str) -> list[list[str]]:
@@ -114,6 +164,102 @@ def tokenize(text: str) -> list[list[str]]:
         else:
             parts[-1].append(token)
     return [part for part in parts if part]
+
+
+def sequence(text: str) -> list[tuple[list[str], str]] | None:
+    lex = shlex.shlex(text.replace("\n", ";"), posix=True, punctuation_chars=";&|()")
+    lex.whitespace_split = True
+    lex.commenters = ""
+    try:
+        words = list(lex)
+    except ValueError:
+        return None
+    found: list[tuple[list[str], str]] = []
+    current: list[str] = []
+    for token in words:
+        if not re.fullmatch("[;&|()]+", token):
+            current.append(token)
+        elif current:
+            found.append((current, ";" if set(token) == {";"} else token))
+            current = []
+        elif set(token) != {";"}:
+            return None
+    if current:
+        found.append((current, ""))
+    return found
+
+
+def lead_index(part: list[str]) -> int:
+    return next((i for i, w in enumerate(part) if not ASSIGNMENT.match(w)), len(part))
+
+
+def moved_to(args: list[str], cwd: Path | None, cdpath: bool) -> Path | None:
+    if args[:1] == ["--"]:
+        args = args[1:]
+    if len(args) != 1 or not args[0] or args[0] == "-":
+        return None
+    target = args[0]
+    if UNRESOLVED_DIRECTORY.search(target):
+        return None
+    if target.startswith("/"):
+        return Path(os.path.normpath(target))
+    if cwd is None or cdpath:
+        return None
+    return Path(os.path.normpath(cwd / target))
+
+
+def steps(
+    pairs: list[tuple[list[str], str]] | None, start: Path, env: Mapping[str, str]
+) -> list[Step] | None:
+    if pairs is None:
+        return None
+    cdpath = "CDPATH" in env or any(
+        w.startswith("CDPATH=") for part, _ in pairs for w in part
+    )
+    cwd: Path | None = start
+    moved = False
+    found: list[Step] = []
+    for part, separator in pairs:
+        index = lead_index(part)
+        word = part[index] if index < len(part) else ""
+        if separator not in CHAIN_SEPARATORS or word in CONTROL_WORDS:
+            return None
+        found.append(Step(part, cwd))
+        if word in {"cd", "pushd"}:
+            cwd = moved_to(part[index + 1 :], cwd, cdpath) if index == 0 else None
+            moved = True
+        elif word == "popd":
+            cwd, moved = None, True
+        if separator == ";" and moved:
+            cwd = None
+    return found
+
+
+def changes_head(part: list[str]) -> bool:
+    for i, word in enumerate(part):
+        name = Path(word).name
+        if name == "gh":
+            return "checkout" in part[i + 1 :]
+        if name == "git":
+            parsed = git_options(part[i + 1 :], Path("."))
+            return parsed is None or bool(parsed[0] and parsed[0][0] in HEAD_CHANGING)
+    return False
+
+
+def placements(
+    text: str, parts: list[list[str]], cwd: Path, env: Mapping[str, str]
+) -> list[tuple[Path, bool]]:
+    if len(parts) == 1:
+        return [(cwd, True)]
+    walk = steps(sequence(text), cwd, env)
+    if walk is None or len(walk) != len(parts):
+        return [(cwd, False)] * len(parts)
+    result: list[tuple[Path, bool]] = []
+    moved = False
+    for step in walk:
+        result.append((step.cwd or cwd, step.cwd is not None and not moved))
+        moved = moved or changes_head(step.part)
+    return result
 
 
 def assignments(part: list[str]) -> list[str]:
@@ -167,6 +313,22 @@ def configured(policy: dict[str, str], key: str, default: str = "allow") -> str:
     return default
 
 
+def explicit(policy: dict[str, str], key: str) -> str:
+    if policy.get(key.partition(".")[0]) == "block":
+        return "block"
+    return policy.get(key, "block")
+
+
+def stages_everything(flags: list[str]) -> bool:
+    return any(s in STAGE_ALL for s in flags)
+
+
+def chain_blocked(shell: Shell) -> bool:
+    if not shell.compound:
+        return False
+    return not shell.settled or explicit(shell.policy, "git.chain") == "block"
+
+
 def strictest(levels: list[str]) -> str:
     if "block" in levels:
         return "block"
@@ -185,7 +347,6 @@ def git_read(root: Path, *args: str) -> str:
             "PATH": os.defpath,
             "GIT_CONFIG_NOSYSTEM": "1",
             "GIT_CONFIG_GLOBAL": os.devnull,
-            "GIT_CEILING_DIRECTORIES": str(root.parent),
         },
     )
     return result.stdout.decode().strip() if result.returncode == 0 else ""
@@ -280,7 +441,7 @@ def unsafe_transport(op: str, flags: list[str]) -> bool:
 
 def git_blocked(op: str, flags: list[str], shell: Shell, cwd: Path) -> bool:
     if op in {"commit", "push"} and (
-        shell.compound
+        chain_blocked(shell)
         or any(
             f.startswith("--no-verif") or SHORT_NO_VERIFY.fullmatch(f) for f in flags
         )
@@ -300,7 +461,11 @@ def git_blocked(op: str, flags: list[str], shell: Shell, cwd: Path) -> bool:
         )
         or (op == "rebase" and any(INTERACTIVE_REBASE.fullmatch(v) for v in flags))
         or (op == "stash" and bool({"pop", "drop", "clear"}.intersection(flags)))
-        or (op == "add" and any(s in STAGE_ALL for s in flags))
+        or (
+            op == "add"
+            and stages_everything(flags)
+            and explicit(shell.policy, "git.stage_all") == "block"
+        )
         or (op == "worktree" and any(FORCE_FLAG.fullmatch(f) for f in flags))
     )
 
@@ -319,6 +484,10 @@ def git_rule(args: list[str], shell: Shell) -> str:
     if git_blocked(op, flags, shell, cwd) or op not in KNOWN_GIT:
         return "block"
     levels = [configured(policy, "git." + op)]
+    if op in {"commit", "push"} and shell.compound:
+        levels.append(explicit(policy, "git.chain"))
+    if op == "add" and stages_everything(flags):
+        levels.append(explicit(policy, "git.stage_all"))
     if (
         op in {"merge", "cherry-pick", "rebase", "pull"}
         or op == "stash"
@@ -482,7 +651,8 @@ def bypasses_hooks(parts: list[list[str]], plain: str) -> bool:
 def shell_rule(
     text: str, cwd: Path, policy: dict[str, str], env: Mapping[str, str]
 ) -> str:
-    parts = tokenize(REDIRECT.sub(" ", text))
+    cleaned = REDIRECT.sub(" ", text)
+    parts = tokenize(cleaned)
     plain = " ".join(word for part in parts for word in part)
     if bypasses_hooks(parts, plain):
         return "block"
@@ -492,12 +662,13 @@ def shell_rule(
         return "block"
     shell = Shell(plain, cwd, policy, len(parts) > 1, env)
     verdict = "allow"
-    for part in parts:
+    spots = placements(cleaned, parts, cwd, env)
+    for part, (where, settled) in zip(parts, spots, strict=True):
         if any(Path(w).name in {"sh", "zsh", "bash", "dash"} for w in part) and any(
             re.fullmatch(r"-[a-zA-Z]*c[a-zA-Z]*", x) for x in part
         ):
             return "block"
-        result = action(part, shell)
+        result = action(part, replace(shell, cwd=where, settled=settled))
         if result == "block":
             return result
         if result == "ask":

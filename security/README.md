@@ -53,6 +53,12 @@ An edit that replaces part of a file may stop inside an open JSX element. The ch
 | Push | git.push, plus github.push for provider writes |
 | Open a pull request | github.create |
 | Merge or enable automatic merge | github.merge |
+| Commit or push in a command that runs other commands first | git.chain, off by default |
+| Stage everything with `git add .`, `-A`, `-u` or `:/` | git.stage_all, off by default |
+
+Both extra permissions default to block, and a missing key counts as block. A custom delivery choice asks about each. A blocked `git` group or an employer block on either key wins.
+
+A chained commit or push runs only when `git.chain` is not block and the guard can tell where it will run. It accepts commands joined by `&&`, `;` or a new line. `cd DIR` and `pushd DIR` before `&&` change the directory it checks, with a plain absolute or relative path. It denies pipes, `||`, `&`, subshells, groups, loops, conditions, `eval`, `source`, `exec`, `$` or `~` in the path, a `;` after a `cd`, and any earlier command that may switch branch (`checkout`, `switch`, `reset`, `merge`, `rebase`, `pull`, `cherry-pick`, `branch`, `gh ... checkout`). Every other commit and push rule still applies to each command in the chain. The branch is read from the directory the command would run in, including a subdirectory of a repository. It cannot see what a script or another program in the chain does, such as a test runner that switches branch, and it reads the branch before the chain starts. A commit message built with `$(...)` or a here-document counts as a subshell and is denied inside a chain.
 
 Choose defaults or custom during configuration. Work starts with delivery blocked. Employer blocks recorded in mandatory_blocks cannot be removed through an ordinary update. An editable pack choice that conflicts with the work default is reviewed individually. A blocked group wins. To open a PR without pushing, use an already published branch and put `--head BRANCH` immediately after `gh pr create`. FF treats other forms as potentially pushing. Commands that may also stage or commit can require multiple permissions.
 
