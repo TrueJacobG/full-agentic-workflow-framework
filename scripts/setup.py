@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Any
 
 from .extensions import selected
-from .policy import AGENTS, decision, validate
+from .policy import AGENTS, DELIVERY, decision, validate
 from .standards import catalog
 
 Ask = Callable[[str], str]
@@ -54,6 +54,24 @@ def permissions(repo: Path, key: str, preset: str, ask: Ask) -> dict[str, str]:
 def check_choices(repo: Path, data: dict[str, Any]) -> None:
     if data["packs"] and set(data["packs"]) - packs(repo).keys():
         raise ValueError("Unknown pack. Register private tools through ff-personalize.")
+    mandatory = set(data.get("mandatory_blocks", []))
+    if mandatory:
+        supported = set(DELIVERY) | {
+            "git",
+            "github",
+            "dependencies",
+            "dependencies.restore",
+            "dependencies.add",
+            "production",
+            "secrets",
+        }
+        for name, (_, reads, writes, _, _) in packs(repo).items():
+            supported.add(name)
+            supported.update(name + "." + op for op in (reads + " " + writes).split())
+        if mandatory - supported:
+            raise ValueError(
+                "Unknown mandatory block. Use a delivery ID or catalog operation."
+            )
     requested = set(data["standards"]) - {"recommended"}
     if requested:
         ids = catalog(repo)
@@ -103,14 +121,6 @@ def connections(repo: Path, data: dict[str, Any]) -> dict[str, Any]:
 def delivery(data: dict[str, Any], ask: Ask) -> None:
     work = data["environment"] == "work"
     policy = data["permissions"]
-    keys = [
-        "git.add",
-        "git.commit",
-        "git.push",
-        "github.push",
-        "github.create",
-        "github.merge",
-    ]
     if work:
         answer = ask(
             "Mandatory employer blocks (comma-separated policy IDs, e.g. git.commit,git.push): "
@@ -124,7 +134,7 @@ def delivery(data: dict[str, Any], ask: Ask) -> None:
     custom = ask("Delivery: defaults or custom? [defaults] ") or "defaults"
     if custom not in {"defaults", "custom"}:
         raise ValueError("Unknown delivery choice")
-    for key in keys:
+    for key in DELIVERY:
         if (
             key in data["mandatory_blocks"]
             or policy.get(key.partition(".")[0]) == "block"

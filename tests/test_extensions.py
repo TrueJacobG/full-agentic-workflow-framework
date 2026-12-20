@@ -153,6 +153,15 @@ def test_frozen_guard(tmp_path: Path) -> None:
     assert frozen.read_text() == original and target.read_text() == initial
     run(root, home, "update", True, accept)
     assert first not in target.read_text()
+
+    def tamper(q: str) -> str:
+        frozen.write_text("changed")
+        return "APPLY"
+
+    with pytest.raises(ValueError):
+        run(root, home, "rollback", True, tamper)
+    assert first not in target.read_text()
+    frozen.write_text(original)
     run(root, home, "rollback", True, accept)
     assert target.read_text() == initial
     frozen.write_text("changed")

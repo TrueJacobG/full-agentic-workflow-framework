@@ -308,7 +308,9 @@ def run(
         commit
         and ask("After reviewing the files and preflight, type APPLY: ") == "APPLY"
     ):
-        if guard and action != "rollback":
+        if action == "rollback":
+            verified(home, guard)
+        elif guard:
             freeze(repo, home, guard)
         apply(home, changes, remove, None if action == "uninstall" else data, guard)
         print("Managed files updated. Restart clients and verify.")

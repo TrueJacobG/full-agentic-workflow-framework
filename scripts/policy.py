@@ -2,6 +2,14 @@ import re
 from pathlib import Path
 from typing import Any
 
+DELIVERY = (
+    "git.add",
+    "git.commit",
+    "git.push",
+    "github.push",
+    "github.create",
+    "github.merge",
+)
 HOOKS = {
     "claude": ".claude/settings.json",
     "codex": ".codex/hooks.json",
@@ -171,6 +179,7 @@ def validate(data: dict[str, Any]) -> None:
         raise ValueError("Invalid permissions")
     if any(
         data["permissions"].get(key) != "block"
+        or (key.startswith("git.") and key not in DELIVERY)
         for key in data.get("mandatory_blocks", [])
     ):
         raise ValueError("Mandatory controls cannot be relaxed")

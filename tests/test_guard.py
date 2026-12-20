@@ -375,5 +375,8 @@ def test_staging_independent_of_commit(tmp_path: Path) -> None:
     assert blocked("git commit --include file")
     assert blocked("git commit --patch")
     assert blocked("git restore --staged file")
+    assert blocked("git checkout HEAD -- file")
+    assert blocked("git stash apply --index")
+    assert blocked("git restore -SW file")
     assert not blocked("gh pr create --head topic")
     assert blocked("gh pr create --title --head")

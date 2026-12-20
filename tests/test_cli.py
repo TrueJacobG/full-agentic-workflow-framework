@@ -151,3 +151,32 @@ def test_work_verification(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> N
     assert run(repo, home, "verify", True, accept) == 1
     run(repo, home, "update", True, accept)
     assert run(repo, home, "doctor", False) == 1
+
+
+def test_recheck_all_clients_after_prompts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from scripts.install import apply, plan
+    from scripts.readiness import readiness
+
+    home = tmp_path / "home"
+    home.mkdir()
+    data = json.loads(Path("profile.example.json").read_text())
+    data.update(agents=["claude", "codex"], environment="work")
+    apply(
+        home,
+        plan(home, {home / ".claude/CLAUDE.md": "test"}, "integrate"),
+        profile=data,
+    )
+    monkeypatch.setenv("PATH", str(tmp_path))
+    for client in data["agents"]:
+        source = tmp_path / client
+        source.touch()
+        source.chmod(0o700)
+
+    def change(q: str) -> str:
+        if q.startswith("codex"):
+            (tmp_path / "claude").write_text("new client")
+        return "PASS"
+
+    assert readiness(home, data, True, change) == 1

@@ -174,7 +174,19 @@ def git_rule(args: list[str], cwd: Path, policy: dict[str, str], compound: bool)
     if (
         op in {"mv", "rm", "merge", "cherry-pick", "rebase", "pull", "reset"}
         or op == "restore"
-        and ("--staged" in flags or "-S" in flags)
+        and any(
+            v == "--staged" or re.fullmatch("-[A-Za-z]*S[A-Za-z]*", v) for v in flags
+        )
+        or op == "checkout"
+        and ("--" in flags or len(flags) > 1 and flags[0] not in {"-b", "-B"})
+        or op == "stash"
+        and (
+            "branch" in flags
+            or "--index" in flags
+            or "--staged" in flags
+            or not flags
+            or flags[0] in {"push", "save"}
+        )
         or op == "commit"
         and not staged_only(flags)
     ):

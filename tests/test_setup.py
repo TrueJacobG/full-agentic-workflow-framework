@@ -120,3 +120,20 @@ def test_custom_delivery() -> None:
     assert data["permissions"]["git.add"] == "allow"
     assert data["permissions"]["git.commit"] == "block"
     assert data["permissions"]["github.create"] == "ask"
+
+
+def test_reject_unknown_employer_block() -> None:
+    data = json.loads(Path("profile.example.json").read_text())
+    data["mandatory_blocks"] = ["git.commt"]
+    data["permissions"]["git.commt"] = "block"
+    with pytest.raises(ValueError):
+        validate(data)
+
+
+def test_mandatory_pack_ids() -> None:
+    data = json.loads(Path("profile.example.json").read_text())
+    data["mandatory_blocks"] = ["jira.cretae"]
+    with pytest.raises(ValueError):
+        check_choices(Path.cwd(), data)
+    data["mandatory_blocks"] = ["jira.create", "git.commit"]
+    check_choices(Path.cwd(), data)

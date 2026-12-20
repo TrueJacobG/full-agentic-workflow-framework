@@ -4,8 +4,9 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from .install import digest, snapshot_data, store, write
+from .install import digest, doctor, snapshot_data, store, write
 from .policy import HOOKS
+from .runtime import verified
 
 CONFIGS = {
     "claude": (".claude.json",),
@@ -66,25 +67,29 @@ def readiness(
     if record:
         write(path, "{}")
         ledger = {}
-    ready = True
-    for agent in data["agents"]:
-        stamp = fingerprint(home, agent)
-        if (
-            record
-            and stamp
-            and all(
+        for agent in data["agents"]:
+            stamp = fingerprint(home, agent)
+            if stamp and all(
                 ask(
                     f"{agent} fresh session, harmless fixture verified: {item}. Type PASS: "
                 )
                 == "PASS"
                 for item in controls(data)
-            )
-            and stamp == fingerprint(home, agent)
-        ):
-            ledger[agent] = stamp
+            ):
+                ledger[agent] = stamp
+        if doctor(home):
+            return 1
+        guard = snapshot_data(home).get("guard")
+        if guard:
+            verified(home, guard)
+    ready = True
+    for agent in data["agents"]:
+        stamp = fingerprint(home, agent)
         valid = bool(stamp and ledger.get(agent) == stamp)
         print(agent, "verified by operator" if valid else "missing or unverified")
-        ready = ready and valid
+        if not valid:
+            ready = False
+            ledger.pop(agent, None)
     if record:
         write(path, json.dumps(ledger, sort_keys=True))
     return int(not ready and (record or data["environment"] == "work"))
