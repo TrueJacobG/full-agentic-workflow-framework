@@ -74,6 +74,12 @@ def protected(
 
 
 def decision(policy: dict[str, str], action: str) -> str:
+    if action == "github.push" and ("git.push" in policy or "git" in policy):
+        direct = decision(policy, "git.push")
+        remote = policy.get(action, policy.get("github", "ask"))
+        if "block" in {direct, remote, policy.get("github")}:
+            return "block"
+        return "ask" if "ask" in {direct, remote} else "allow"
     group = policy.get(action.partition(".")[0], "ask")
     return "block" if group == "block" else policy.get(action, group)
 
@@ -103,6 +109,7 @@ def validate(data: dict[str, Any]) -> None:
         "repo_worktrees",
         "mcp_bindings",
         "enforce_style",
+        "mandatory_blocks",
     } != set(choices) | arrays | {
         "permissions",
         "pattern",
@@ -129,7 +136,7 @@ def validate(data: dict[str, Any]) -> None:
     for key, options in choices.items():
         if data[key] not in options:
             raise ValueError("Invalid " + key)
-    for key in arrays | (set(data) & {"hooks", "upstream"}):
+    for key in arrays | (set(data) & {"hooks", "upstream", "mandatory_blocks"}):
         if not isinstance(data[key], list) or not all(
             isinstance(s, str) and s.strip() and s.isprintable() for s in data[key]
         ):
@@ -162,3 +169,8 @@ def validate(data: dict[str, Any]) -> None:
         for k, v in data["permissions"].items()
     ):
         raise ValueError("Invalid permissions")
+    if any(
+        data["permissions"].get(key) != "block"
+        for key in data.get("mandatory_blocks", [])
+    ):
+        raise ValueError("Mandatory controls cannot be relaxed")

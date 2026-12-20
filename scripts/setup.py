@@ -100,6 +100,53 @@ def connections(repo: Path, data: dict[str, Any]) -> dict[str, Any]:
     return result
 
 
+def delivery(data: dict[str, Any], ask: Ask) -> None:
+    work = data["environment"] == "work"
+    policy = data["permissions"]
+    keys = [
+        "git.add",
+        "git.commit",
+        "git.push",
+        "github.push",
+        "github.create",
+        "github.merge",
+    ]
+    if work:
+        answer = ask(
+            "Mandatory employer blocks (comma-separated policy IDs, e.g. git.commit,git.push): "
+        )
+        data["mandatory_blocks"] = [
+            key.strip() for key in answer.split(",") if key.strip()
+        ]
+        for key in data["mandatory_blocks"]:
+            print("Mandatory block", key)
+            policy[key] = "block"
+    custom = ask("Delivery: defaults or custom? [defaults] ") or "defaults"
+    if custom not in {"defaults", "custom"}:
+        raise ValueError("Unknown delivery choice")
+    for key in keys:
+        if (
+            key in data["mandatory_blocks"]
+            or policy.get(key.partition(".")[0]) == "block"
+        ):
+            continue
+        prior = policy.get(key)
+        default = "block" if work else prior or "ask"
+        if key.startswith("github.") and prior and prior != default:
+            default = (
+                ask(
+                    f"Conflict: {key} pack requests {prior}, work defaults to block. Choose block/ask/allow [block] "
+                )
+                or "block"
+            )
+        elif custom == "custom":
+            default = ask(f"{key} allow/ask/block [{default}] ") or default
+        policy[key] = default
+    if policy.get("github.push") != "block" and decision(policy, "git.push") == "block":
+        print("git.push block also prohibits github.push")
+        policy["github.push"] = "block"
+
+
 def configure(repo: Path, ask: Ask) -> dict[str, Any]:
     data: dict[str, Any] = json.loads((repo / "profile.example.json").read_text())
     env = ask("Environment [personal/work] ") or "personal"
@@ -140,19 +187,7 @@ def configure(repo: Path, ask: Ask) -> dict[str, Any]:
                 ask,
             )
         )
-    if env == "work":
-        data["permissions"].update(
-            dict.fromkeys(
-                [
-                    "git.commit",
-                    "git.push",
-                    "github.merge",
-                    "github.create",
-                    "github.push",
-                ],
-                "block",
-            )
-        )
+    delivery(data, ask)
     data["hooks"] = list(
         filter(
             None,

@@ -195,6 +195,10 @@ def run(
         private = locations(data, "private")
         if previous:
             validate(previous)
+            if set(previous.get("mandatory_blocks", [])) - set(
+                data.get("mandatory_blocks", [])
+            ):
+                raise ValueError("Cannot remove applied mandatory controls")
             private += locations(previous, "private")
         private += [p.resolve() for p in private]
         if any(

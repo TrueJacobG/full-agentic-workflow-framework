@@ -57,6 +57,7 @@ def test_session(tmp_path: Path) -> None:
         "proportional",
         "obsidian",
         "delegate",
+        "",
         clients,
         "",
         "APPLY",

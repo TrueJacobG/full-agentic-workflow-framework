@@ -26,6 +26,8 @@ def test_work(tmp_path: Path) -> None:
             "read",
             "",
             "",
+            "",
+            "",
         ]
     )
     data = configure(repo, lambda _: next(answers))
@@ -76,3 +78,45 @@ def test_off_and_partial(tmp_path: Path) -> None:
     data.update(packs=["obsidian"], standards=["not-a-section"])
     with pytest.raises(ValueError):
         check_choices(repo, data)
+
+
+def test_delivery_conflicts() -> None:
+    from scripts.setup import delivery
+
+    data = json.loads(Path("profile.example.json").read_text())
+    data.update(environment="work")
+    data["permissions"].update(
+        {"github.create": "allow", "github.merge": "allow", "github.push": "allow"}
+    )
+    seen = []
+
+    def respond(q: str) -> str:
+        seen.append(q)
+        if "Mandatory" in q:
+            return "git.commit,github.merge"
+        if "github.create" in q and "Conflict" in q:
+            return "ask"
+        return ""
+
+    delivery(data, respond)
+    assert data["permissions"]["github.create"] == "ask"
+    assert data["permissions"]["github.merge"] == "block"
+    assert data["permissions"]["git.commit"] == "block"
+    assert data["permissions"]["github.push"] == "block"
+    assert any("Conflict" in q and "github.push" in q for q in seen)
+    assert not any("Conflict" in q and "github.merge" in q for q in seen)
+    data["permissions"]["git.commit"] = "allow"
+    with pytest.raises(ValueError):
+        validate(data)
+
+
+def test_custom_delivery() -> None:
+    from scripts.setup import delivery
+
+    data = json.loads(Path("profile.example.json").read_text())
+    answers = iter(["custom", "allow", "block", "block", "block", "ask", "block"])
+    delivery(data, lambda _: next(answers))
+    validate(data)
+    assert data["permissions"]["git.add"] == "allow"
+    assert data["permissions"]["git.commit"] == "block"
+    assert data["permissions"]["github.create"] == "ask"
