@@ -30,7 +30,10 @@ def test_native_profiles(tmp_path: Path) -> None:
     (repo / "local").mkdir(parents=True)
     (repo / "core").mkdir()
     (repo / "core/session.md").write_text("rules")
-    (repo / "hook.py").touch()
+    import shutil
+
+    shutil.copy("hook.py", repo)
+    shutil.copytree("scripts", repo / "scripts")
     data = json.loads(Path("profile.example.json").read_text())
     data.update(
         skills=[],
@@ -115,3 +118,43 @@ def test_real_checkout_verification(
     run(repo, home, "uninstall", True, lambda q: "APPLY")
     assert not link.is_symlink()
     assert (origin / "sample/SKILL.md").exists()
+
+
+def test_frozen_guard(tmp_path: Path) -> None:
+    import shutil
+
+    from scripts.install import snapshot_data
+
+    root = tmp_path / "ff"
+    home = tmp_path / "home"
+    home.mkdir()
+    (root / "local").mkdir(parents=True)
+    (root / "core").mkdir()
+    (root / "core/session.md").write_text("rules")
+    shutil.copy("hook.py", root)
+    shutil.copytree("scripts", root / "scripts")
+    data = json.loads(Path("profile.example.json").read_text())
+    data.update(skills=[], agents=["codex"], hooks=["codex"])
+    (root / "local/profile.json").write_text(json.dumps(data))
+
+    def accept(q: str) -> str:
+        return "APPLY"
+
+    run(root, home, "install", True, accept)
+    target = home / ".codex/hooks.json"
+    initial = target.read_text()
+    assert str(root) not in initial
+    first = snapshot_data(home)["guard"]
+    frozen = home / ".ff-backups/guards" / first / "scripts/guard.py"
+    original = frozen.read_text()
+    source = root / "scripts/guard.py"
+    source.write_text(original + "\n")
+    run(root, home, "update", False)
+    assert frozen.read_text() == original and target.read_text() == initial
+    run(root, home, "update", True, accept)
+    assert first not in target.read_text()
+    run(root, home, "rollback", True, accept)
+    assert target.read_text() == initial
+    frozen.write_text("changed")
+    with pytest.raises(ValueError):
+        run(root, home, "doctor", False)

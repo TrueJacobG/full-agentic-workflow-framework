@@ -20,10 +20,13 @@ from .install import (
     doctor,
     plan,
     restore,
+    snapshot_data,
     state,
     write,
 )
 from .policy import AGENTS, protected, validate
+from .readiness import readiness
+from .runtime import freeze, revision, verified
 from .setup import check_choices, configure, connections
 
 
@@ -34,7 +37,9 @@ def source(base: Path, name: str) -> str:
     return file.read_text()
 
 
-def render(repo: Path, home: Path, data: dict[str, Any]) -> dict[Path, str]:
+def render(
+    repo: Path, home: Path, data: dict[str, Any], guard: str = ""
+) -> dict[Path, str]:
     if set(data["skills"]) - SKILLS:
         raise ValueError("Unknown FF skill")
     instructions = source(repo, "core/session.md")
@@ -58,7 +63,7 @@ def render(repo: Path, home: Path, data: dict[str, Any]) -> dict[Path, str]:
         },
         sort_keys=True,
     )
-    wanted = registrations(repo, home, data.get("hooks", []))
+    wanted = registrations(repo, home, data.get("hooks", []), guard)
     upstream = {
         k: verify(repo, v) for k, v in selected(repo, data.get("upstream", [])).items()
     }
@@ -151,7 +156,20 @@ def run(
         if commit and ask("Type APPLY to save this draft locally: ") == "APPLY":
             write(local / "profile.json", json.dumps(candidate, indent=2) + "\n")
         return 0
-    if action == "uninstall":
+    guard = ""
+    if action == "rollback":
+        saved = snapshot_data(home)
+        data = approved(home)
+        validate(data)
+        guard = saved.get("previous_guard", "")
+        verified(home, guard)
+        restore(home)
+        changes = plan(
+            home, registrations(repo, home, data["hooks"], guard), data["mode"]
+        )
+        remove = set()
+        print("Restore only the previous guard code. Retain the current policy.", guard)
+    elif action == "uninstall":
         changes = restore(home)
         remove = set(changes)
     else:
@@ -163,16 +181,14 @@ def run(
             return 0
         if action == "stage":
             upstreams = selected(repo, data.get("upstream", []))
-            for publisher, revision in sorted(
-                {(o, r) for o, _, r in upstreams.values()}
-            ):
-                print(publisher, revision)
+            for publisher, pin in sorted({(o, r) for o, _, r in upstreams.values()}):
+                print(publisher, pin)
                 if (
                     commit
                     and ask("Type APPLY to fetch this pinned source for inspection: ")
                     == "APPLY"
                 ):
-                    fetch(repo, publisher, revision)
+                    fetch(repo, publisher, pin)
             return 0
         vaults = locations(data, "vaults")
         previous = approved(home)
@@ -198,7 +214,7 @@ def run(
             if commit and ask("Type APPLY to save the private inventory: ") == "APPLY":
                 write(local / "repositories.json", json.dumps(inventory, indent=2))
             return 0
-        if action == "doctor":
+        if action in {"doctor", "verify"}:
             print("Detected clients:", [a for a in AGENTS if shutil.which(a)])
             print(
                 "Selected clients missing on PATH:",
@@ -219,7 +235,16 @@ def run(
             if doctor(home):
                 print("Managed file drift. Resolve before changing files.")
                 return 1
-        wanted = render(repo, home, data)
+        current = snapshot_data(home).get("guard", "")
+        if current:
+            verified(home, current)
+        if data.get("hooks"):
+            guard = revision(repo)
+            if guard != current:
+                print("Candidate guard", guard)
+                if action in {"doctor", "verify"} and current:
+                    guard = current
+        wanted = render(repo, home, data, guard)
         changes = plan(home, wanted, data["mode"])
         extra = restore(home)
         for path in set(wanted).intersection(extra):
@@ -243,9 +268,18 @@ def run(
         print(op, path.relative_to(home))
     for prompt in prompts:
         print(prompt)
-    if action == "doctor":
-        print("Managed files only. Verify provider access and policy in each client.")
-        return int(bool(changes))
+    if action in {"doctor", "verify"}:
+        if changes or data != previous:
+            print("Apply or reconcile the outstanding changes before verification.")
+            return 1
+        record = action == "verify" and commit
+        if (
+            record
+            and ask("Replace prior verification after safe client checks? Type APPLY: ")
+            != "APPLY"
+        ):
+            return 1
+        return readiness(home, data, record, ask)
     if not changes:
         print("No file changes.")
         return 0
@@ -258,7 +292,9 @@ def run(
         commit
         and ask("After reviewing the files and preflight, type APPLY: ") == "APPLY"
     ):
-        apply(home, changes, remove, None if action == "uninstall" else data)
+        if guard and action != "rollback":
+            freeze(repo, home, guard)
+        apply(home, changes, remove, None if action == "uninstall" else data, guard)
         print("Managed files updated. Restart clients and verify.")
     else:
         print("Preview only.")
@@ -279,7 +315,9 @@ def main() -> int:
             "install",
             "update",
             "doctor",
+            "verify",
             "uninstall",
+            "rollback",
         ],
     )
     parser.add_argument("--apply", action="store_true")

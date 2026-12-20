@@ -205,6 +205,7 @@ def apply(
     changes: Changes,
     remove: set[Path] | None = None,
     profile: dict[str, Any] | None = None,
+    guard: str = "",
 ) -> None:
     if not changes:
         return
@@ -258,9 +259,24 @@ def apply(
             written.append(path)
             if path in modes and value is not None and not path.is_symlink():
                 path.chmod(modes[path] & 0o777)
+        prior = snapshot_data(home)
+        previous = (
+            prior.get("guard", "")
+            if guard != prior.get("guard")
+            else prior.get("previous_guard", "")
+        )
         write(
             root / "state.json",
-            json.dumps({"files": managed, "profile": profile or {}}, indent=2),
+            json.dumps(
+                {
+                    "installation": run,
+                    "files": managed,
+                    "profile": profile or {},
+                    "guard": guard,
+                    "previous_guard": previous if guard else "",
+                },
+                indent=2,
+            ),
         )
     except OSError:
         for path in reversed(written):

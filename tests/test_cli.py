@@ -113,3 +113,41 @@ def test_replacement_and_policy_preflight(tmp_path: Path) -> None:
     next((home / ".ff-backups/original").rglob("CLAUDE.md")).write_text("edited")
     with pytest.raises(ValueError, match="damaged"):
         run(repo, home, "doctor", False)
+
+
+def test_work_verification(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    repo = tmp_path / "ff"
+    home = tmp_path / "home"
+    home.mkdir()
+    (repo / "local").mkdir(parents=True)
+    (repo / "core").mkdir()
+    (repo / "core/session.md").write_text("rules")
+    data = json.loads(Path("profile.example.json").read_text())
+    data.update(skills=[], agents=["codex"], environment="work")
+    profile = repo / "local/profile.json"
+    profile.write_text(json.dumps(data))
+    monkeypatch.setenv("PATH", str(tmp_path))
+
+    def accept(q: str) -> str:
+        return "PASS" if "PASS" in q else "APPLY"
+
+    run(repo, home, "install", True, accept)
+    assert run(repo, home, "doctor", False) == 1
+    assert run(repo, home, "verify", True, accept) == 1
+    client = tmp_path / "codex"
+    client.write_text("test")
+    client.chmod(0o700)
+    assert run(repo, home, "verify", True, lambda q: "no") == 1
+    assert run(repo, home, "verify", True, accept) == 0
+    assert run(repo, home, "doctor", False) == 0
+    client.write_text("updated client")
+    assert run(repo, home, "doctor", False) == 1
+    assert run(repo, home, "verify", True, accept) == 0
+    (home / ".codex/config.toml").touch()
+    assert run(repo, home, "doctor", False) == 1
+    assert run(repo, home, "verify", True, accept) == 0
+    data["permissions"]["git.push"] = "block"
+    profile.write_text(json.dumps(data))
+    assert run(repo, home, "verify", True, accept) == 1
+    run(repo, home, "update", True, accept)
+    assert run(repo, home, "doctor", False) == 1
