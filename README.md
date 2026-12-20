@@ -11,6 +11,14 @@
   <a href="#quick-start">Quick start</a> &nbsp; · &nbsp; <a href="core/onboarding.md">Agent instructions</a> &nbsp; · &nbsp; <a href="agents/compatibility.md">Compatibility</a> &nbsp; · &nbsp; <a href="security/README.md">Security</a> &nbsp; · &nbsp; <a href="#updates-and-recovery">Recovery</a>
 </p>
 
+## For humans only
+
+Getting AI to write code is super fast and easy. Getting it to do what you actually need is a bit trickier. And keeping up with all the new tools and ways of working with AI feels like a second job nowadays.
+
+That’s why I put this repo together. This is **MY** way of working. These are the tools I use and the rules that helped me ship better code. Hopefully you can learn from a few of my mistakes and save yourself some time.
+
+You probably have your own way of doing things. Keep what works for you. If all you take from this repo is one rule for how your agent reviews a PR, that’s fine by me. I just wanted to show you a different (maybe better) way to do it.
+
 ## Quick start
 
 Paste this into any supported agent. You only need one session to guide setup for all four.
