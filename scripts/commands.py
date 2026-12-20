@@ -17,7 +17,11 @@ HOOKS_OVERRIDE = re.compile(
     re.IGNORECASE,
 )
 REPOSITORY_OVERRIDE = re.compile(r"\bGIT_(?:DIR|WORK_TREE|CONFIG\w*)\s*=")
-REDIRECT = re.compile(r"\d*>&\d+|&>>?\s*\S+|\d*>>?\s*/dev/null")
+REDIRECT = re.compile(r"\d*>&\d+|&>>?\s*[^\s;&|()]+|\d*>>?\s*/dev/null")
+LINE_JOIN = re.compile(r"\\\n")
+TRAILING_AND = re.compile(r"&&[ \t]*\n")
+SEPARATOR = re.compile(r"[;&|()]+")
+SUBSTITUTION = re.compile(r"\$\(|`")
 ASSIGNMENT = re.compile(r"[A-Za-z_]\w*=")
 CONFIG_KEY = re.compile(
     r"core\.(?:hookspath|pager|fsmonitor|sshcommand|editor)|include\.path"
@@ -27,7 +31,10 @@ CONFIG_MUTATIONS = {"set", "unset", "--add", "--replace-all", "--unset", "--unse
 SHORT_NO_VERIFY = re.compile(r"-[a-zA-Z]*n[a-zA-Z]*")
 INTERACTIVE_REBASE = re.compile(r"--interactive|-[A-Za-z]*[ix][A-Za-z]*")
 FORCE_FLAG = re.compile(r"-f+|--force")
-STAGE_ALL = {".", "-A", "--all", ":/", "-u", "--update", "*"}
+STAGE_ALL_FLAGS = {"--all", "--update", "--renormalize"}
+STAGE_ALL_BUNDLE = re.compile(r"-[a-zA-Z]*[Au][a-zA-Z]*")
+COMMIT_ALL_BUNDLE = re.compile(r"-[a-zA-Z]*a[a-zA-Z]*")
+WILDCARD_ONLY = re.compile(r"[*?.\[\]/]+")
 REMOTE_CHANGES = (
     ["add"],
     ["set-url"],
@@ -36,6 +43,51 @@ REMOTE_CHANGES = (
     ["rename"],
     ["set-branches"],
 )
+END = ""
+CHAIN_SEPARATORS = {"&&", ";", END}
+OPAQUE_WORDS = {
+    "if",
+    "for",
+    "while",
+    "until",
+    "case",
+    "select",
+    "function",
+    "time",
+    "!",
+    "{",
+    "coproc",
+    "eval",
+    "source",
+    ".",
+    "exec",
+    "trap",
+    "builtin",
+    "command",
+}
+HEAD_CHANGING = {
+    "checkout",
+    "switch",
+    "merge",
+    "rebase",
+    "reset",
+    "pull",
+    "cherry-pick",
+    "bisect",
+    "symbolic-ref",
+    "remote",
+    "init",
+    "clone",
+    "worktree",
+    "stash",
+    "update-ref",
+    "am",
+    "revert",
+}
+BRANCH_READS = {"--show-current", "--list", "-l", "-a", "-r", "-v", "-vv", "--all"}
+CONFIG_READS = {"--get", "--get-all", "--get-regexp", "--list", "-l"}
+MOVING_GH = {"checkout", "merge", "close"}
+UNRESOLVED_DIRECTORY = re.compile(r"[$`~*?\[\]{}\\!\s]")
 PROGRAM_FLAGS = ("--upload-pack", "--receive-pack", "--exec")
 WRITING_FLAGS = ("--remote", "--output", "-o")
 READ_ONLY_GIT = {
@@ -96,24 +148,138 @@ class Shell:
     policy: dict[str, str]
     compound: bool
     env: Mapping[str, str]
+    tracked: bool
 
 
-def tokenize(text: str) -> list[list[str]]:
+Pairs = list[tuple[list[str], str]]
+
+
+def joined(text: str) -> str:
+    return TRAILING_AND.sub("&& ", LINE_JOIN.sub(" ", text))
+
+
+def lexed(text: str) -> Pairs | None:
     lex = shlex.shlex(text.replace("\n", ";"), posix=True, punctuation_chars=";&|()")
     lex.whitespace_split = True
     lex.commenters = ""
     try:
         words = list(lex)
     except ValueError:
+        return None
+    pairs: Pairs = []
+    current: list[str] = []
+    for token in words:
+        if not SEPARATOR.fullmatch(token):
+            current.append(token)
+            continue
+        symbol = ";" if set(token) == {";"} else token
+        if current or symbol != ";":
+            pairs.append((current, symbol))
+        current = []
+    if current:
+        pairs.append((current, END))
+    return pairs
+
+
+def tokenize(text: str) -> list[list[str]]:
+    pairs = lexed(text)
+    if pairs is None:
         stripped = re.sub(r"[\"'`]", "", text)
         return [p.split() for p in re.split(r"[;&|()\n]+", stripped) if p.split()]
-    parts: list[list[str]] = [[]]
-    for token in words:
-        if re.fullmatch("[;&|()]+", token):
-            parts.append([])
-        else:
-            parts[-1].append(token)
-    return [part for part in parts if part]
+    return [part for part, _ in pairs if part]
+
+
+def lead_index(part: list[str]) -> int:
+    return next((i for i, w in enumerate(part) if not ASSIGNMENT.match(w)), len(part))
+
+
+def moved_to(args: list[str], cwd: Path | None, cdpath: bool) -> Path | None:
+    if args[:1] == ["--"]:
+        args = args[1:]
+    if len(args) != 1 or not args[0] or args[0] == "-":
+        return None
+    target = args[0]
+    if UNRESOLVED_DIRECTORY.search(target):
+        return None
+    if target.startswith("/"):
+        return Path(os.path.normpath(target))
+    if cwd is None or cdpath:
+        return None
+    return Path(os.path.normpath(cwd / target))
+
+
+def directory_after(
+    part: list[str], index: int, cwd: Path | None, cdpath: bool
+) -> Path | None:
+    if index or part[0] == "popd":
+        return None
+    return moved_to(part[1:], cwd, cdpath)
+
+
+def steps(
+    pairs: Pairs, start: Path, env: Mapping[str, str]
+) -> list[tuple[list[str], Path | None]] | None:
+    cdpath = "CDPATH" in env or any(
+        w.startswith("CDPATH=") for part, _ in pairs for w in part
+    )
+    cwd: Path | None = start
+    changed_dir = False
+    found: list[tuple[list[str], Path | None]] = []
+    for part, separator in pairs:
+        if not part or separator not in CHAIN_SEPARATORS:
+            return None
+        index = lead_index(part)
+        word = part[index] if index < len(part) else ""
+        if word in OPAQUE_WORDS:
+            return None
+        found.append((part, cwd))
+        if word in {"cd", "pushd", "popd"}:
+            cwd = directory_after(part, index, cwd, cdpath)
+            changed_dir = True
+        if separator == ";" and changed_dir:
+            cwd = None
+    return found
+
+
+def moves_head(op: str, flags: list[str]) -> bool:
+    if op == "branch":
+        return bool(flags) and not set(flags) <= BRANCH_READS
+    if op == "config":
+        return not (flags and flags[0] in CONFIG_READS)
+    return op in HEAD_CHANGING
+
+
+def changes_head(part: list[str]) -> bool:
+    for i, word in enumerate(part):
+        name = Path(word).name
+        if name == "gh":
+            return bool(MOVING_GH & set(part[i + 1 :]))
+        if name == "git":
+            parsed = git_options(part[i + 1 :], Path("."))
+            if parsed is None:
+                return True
+            args = parsed[0]
+            return bool(args) and moves_head(args[0], args[1:])
+    return False
+
+
+def placements(
+    text: str, parts: list[list[str]], cwd: Path, env: Mapping[str, str]
+) -> list[tuple[Path, bool]]:
+    if len(parts) == 1:
+        return [(cwd, True)]
+    pairs = lexed(text)
+    walk = (
+        None if pairs is None or SUBSTITUTION.search(text) else steps(pairs, cwd, env)
+    )
+    if walk is None:
+        return [(cwd, False)] * len(parts)
+    result: list[tuple[Path, bool]] = []
+    head_moved = False
+    for part, where in walk:
+        result.append((where or cwd, where is not None and not head_moved))
+        head_moved = head_moved or changes_head(part)
+    return result
 
 
 def assignments(part: list[str]) -> list[str]:
@@ -167,6 +333,42 @@ def configured(policy: dict[str, str], key: str, default: str = "allow") -> str:
     return default
 
 
+def opt_in(policy: dict[str, str], key: str) -> str:
+    return decision({key: "block", **policy}, key)
+
+
+def pathspec_covers_everything(word: str, cwd: Path) -> bool:
+    if word.startswith(":") or "$" in word or "`" in word:
+        return True
+    if WILDCARD_ONLY.fullmatch(word):
+        return True
+    base = Path(os.path.normpath(cwd))
+    resolved = Path(os.path.normpath(base / word))
+    return resolved == base or base.is_relative_to(resolved)
+
+
+def stages_everything(flags: list[str], cwd: Path) -> bool:
+    for flag in flags:
+        if flag in STAGE_ALL_FLAGS or flag.startswith("--pathspec-from-file"):
+            return True
+        if flag.startswith("--"):
+            continue
+        if flag.startswith("-") and flag != "-":
+            if STAGE_ALL_BUNDLE.fullmatch(flag):
+                return True
+        elif pathspec_covers_everything(flag, cwd):
+            return True
+    return False
+
+
+def commits_everything(flags: list[str]) -> bool:
+    return any(f == "--all" or COMMIT_ALL_BUNDLE.fullmatch(f) for f in flags)
+
+
+def chain_blocked(shell: Shell) -> bool:
+    return shell.compound and not shell.tracked
+
+
 def strictest(levels: list[str]) -> str:
     if "block" in levels:
         return "block"
@@ -185,7 +387,6 @@ def git_read(root: Path, *args: str) -> str:
             "PATH": os.defpath,
             "GIT_CONFIG_NOSYSTEM": "1",
             "GIT_CONFIG_GLOBAL": os.devnull,
-            "GIT_CEILING_DIRECTORIES": str(root.parent),
         },
     )
     return result.stdout.decode().strip() if result.returncode == 0 else ""
@@ -280,10 +481,8 @@ def unsafe_transport(op: str, flags: list[str]) -> bool:
 
 def git_blocked(op: str, flags: list[str], shell: Shell, cwd: Path) -> bool:
     if op in {"commit", "push"} and (
-        shell.compound
-        or any(
-            f.startswith("--no-verif") or SHORT_NO_VERIFY.fullmatch(f) for f in flags
-        )
+        chain_blocked(shell)
+        or any(f.startswith("--no-v") or SHORT_NO_VERIFY.fullmatch(f) for f in flags)
         or REPOSITORY_OVERRIDE.search(shell.text)
         or repository_in_environment(shell.env)
         or not safe_branch(cwd, op, flags)
@@ -300,7 +499,6 @@ def git_blocked(op: str, flags: list[str], shell: Shell, cwd: Path) -> bool:
         )
         or (op == "rebase" and any(INTERACTIVE_REBASE.fullmatch(v) for v in flags))
         or (op == "stash" and bool({"pop", "drop", "clear"}.intersection(flags)))
-        or (op == "add" and any(s in STAGE_ALL for s in flags))
         or (op == "worktree" and any(FORCE_FLAG.fullmatch(f) for f in flags))
     )
 
@@ -319,6 +517,12 @@ def git_rule(args: list[str], shell: Shell) -> str:
     if git_blocked(op, flags, shell, cwd) or op not in KNOWN_GIT:
         return "block"
     levels = [configured(policy, "git." + op)]
+    if op in {"commit", "push"} and shell.compound:
+        levels.append(opt_in(policy, "git.chain"))
+    if (op == "add" and stages_everything(flags, cwd)) or (
+        op == "commit" and commits_everything(flags)
+    ):
+        levels.append(opt_in(policy, "git.stage_all"))
     if (
         op in {"merge", "cherry-pick", "rebase", "pull"}
         or op == "stash"
@@ -482,7 +686,8 @@ def bypasses_hooks(parts: list[list[str]], plain: str) -> bool:
 def shell_rule(
     text: str, cwd: Path, policy: dict[str, str], env: Mapping[str, str]
 ) -> str:
-    parts = tokenize(REDIRECT.sub(" ", text))
+    cleaned = REDIRECT.sub(" ", joined(text))
+    parts = tokenize(cleaned)
     plain = " ".join(word for part in parts for word in part)
     if bypasses_hooks(parts, plain):
         return "block"
@@ -490,13 +695,14 @@ def shell_rule(
         harmless_with_directives(part) for part in parts
     ):
         return "block"
-    shell = Shell(plain, cwd, policy, len(parts) > 1, env)
     verdict = "allow"
-    for part in parts:
+    spots = placements(cleaned, parts, cwd, env)
+    for part, (where, tracked) in zip(parts, spots, strict=True):
         if any(Path(w).name in {"sh", "zsh", "bash", "dash"} for w in part) and any(
             re.fullmatch(r"-[a-zA-Z]*c[a-zA-Z]*", x) for x in part
         ):
             return "block"
+        shell = Shell(plain, where, policy, len(parts) > 1, env, tracked)
         result = action(part, shell)
         if result == "block":
             return result

@@ -11,6 +11,7 @@ DELIVERY = (
     "github.create",
     "github.merge",
 )
+OPT_IN = ("git.chain", "git.stage_all")
 HOOKS = {
     "claude": ".claude/settings.json",
     "codex": ".codex/hooks.json",
@@ -213,7 +214,7 @@ def validate(data: dict[str, Any]) -> None:
         raise ValueError("Invalid permissions")
     if any(
         data["permissions"].get(key) != "block"
-        or (key.startswith("git.") and key not in DELIVERY)
+        or (key.startswith("git.") and key not in (*DELIVERY, *OPT_IN))
         for key in data.get("mandatory_blocks", [])
     ):
         raise ValueError("Mandatory controls cannot be relaxed")

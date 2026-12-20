@@ -46,6 +46,8 @@
     "dependencies.add": "ask",
     "git.commit": "ask",
     "git.push": "ask",
+    "git.chain": "block",
+    "git.stage_all": "block",
     "production": "block",
     "secrets": "block",
     "git.add": "allow"

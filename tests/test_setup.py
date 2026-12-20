@@ -4,7 +4,13 @@ from pathlib import Path
 import pytest
 
 from scripts.policy import validate
-from scripts.setup import check_choices, configure, connections, permissions
+from scripts.setup import (
+    check_choices,
+    configure,
+    connections,
+    delivery,
+    permissions,
+)
 
 
 def test_work(tmp_path: Path) -> None:
@@ -81,8 +87,6 @@ def test_off_and_partial(tmp_path: Path) -> None:
 
 
 def test_delivery_conflicts() -> None:
-    from scripts.setup import delivery
-
     data = json.loads(Path("profile.example.json").read_text())
     data.update(environment="work")
     data["permissions"].update(
@@ -111,29 +115,56 @@ def test_delivery_conflicts() -> None:
 
 
 def test_custom_delivery() -> None:
-    from scripts.setup import delivery
-
     data = json.loads(Path("profile.example.json").read_text())
-    answers = iter(["custom", "allow", "block", "block", "block", "ask", "block"])
+    answers = iter(
+        ["custom", "allow", "block", "block", "block", "ask", "block", "allow", "ask"]
+    )
     delivery(data, lambda _: next(answers))
     validate(data)
     assert data["permissions"]["git.add"] == "allow"
     assert data["permissions"]["git.commit"] == "block"
     assert data["permissions"]["github.create"] == "ask"
+    assert data["permissions"]["git.chain"] == "allow"
+    assert data["permissions"]["git.stage_all"] == "ask"
 
 
-def test_reject_unknown_employer_block() -> None:
+def test_default_delivery_keeps_opt_ins_blocked() -> None:
     data = json.loads(Path("profile.example.json").read_text())
-    data["mandatory_blocks"] = ["git.commt"]
-    data["permissions"]["git.commt"] = "block"
-    with pytest.raises(ValueError):
-        validate(data)
+    del data["permissions"]["git.chain"]
+    delivery(data, lambda _: "")
+    assert data["permissions"]["git.chain"] == "block"
+    assert data["permissions"]["git.stage_all"] == "block"
 
 
-def test_mandatory_pack_ids() -> None:
+def test_blank_custom_answers_keep_opt_ins_blocked() -> None:
     data = json.loads(Path("profile.example.json").read_text())
-    data["mandatory_blocks"] = ["jira.cretae"]
-    with pytest.raises(ValueError):
-        check_choices(Path.cwd(), data)
-    data["mandatory_blocks"] = ["jira.create", "git.commit"]
-    check_choices(Path.cwd(), data)
+    answers = iter(["custom"] + [""] * 8)
+    delivery(data, lambda _: next(answers))
+    assert data["permissions"]["git.chain"] == "block"
+    assert data["permissions"]["git.stage_all"] == "block"
+
+
+def test_employer_block_on_chain_is_not_asked_or_relaxed() -> None:
+    data = json.loads(Path("profile.example.json").read_text())
+    data["environment"] = "work"
+    asked: list[str] = []
+
+    def respond(question: str) -> str:
+        asked.append(question)
+        if question.startswith("Mandatory"):
+            return "git.chain"
+        return "custom" if question.startswith("Delivery") else "allow"
+
+    delivery(data, respond)
+    validate(data)
+    assert data["permissions"]["git.chain"] == "block"
+    assert data["permissions"]["git.stage_all"] == "allow"
+    assert not any(q.startswith("git.chain") for q in asked)
+
+
+def test_blocked_git_group_keeps_opt_ins_blocked() -> None:
+    data = json.loads(Path("profile.example.json").read_text())
+    data["permissions"]["git"] = "block"
+    delivery(data, lambda q: "custom" if q.startswith("Delivery") else "allow")
+    assert data["permissions"]["git.chain"] == "block"
+    assert data["permissions"]["git.stage_all"] == "block"

@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Any
 
 from .extensions import selected
-from .policy import AGENTS, DELIVERY, decision, validate
+from .policy import AGENTS, DELIVERY, OPT_IN, decision, validate
 from .standards import catalog
 
 Ask = Callable[[str], str]
@@ -56,7 +56,9 @@ def check_choices(repo: Path, data: dict[str, Any]) -> None:
         raise ValueError("Unknown pack. Register private tools through ff-personalize.")
     mandatory = set(data.get("mandatory_blocks", []))
     if mandatory:
-        supported = set(DELIVERY) | {
+        supported = {
+            *DELIVERY,
+            *OPT_IN,
             "git",
             "github",
             "dependencies",
@@ -118,6 +120,11 @@ def connections(repo: Path, data: dict[str, Any]) -> dict[str, Any]:
     return result
 
 
+def locked(data: dict[str, Any], key: str) -> bool:
+    group = data["permissions"].get(key.partition(".")[0])
+    return key in data["mandatory_blocks"] or group == "block"
+
+
 def delivery(data: dict[str, Any], ask: Ask) -> None:
     work = data["environment"] == "work"
     policy = data["permissions"]
@@ -135,10 +142,7 @@ def delivery(data: dict[str, Any], ask: Ask) -> None:
     if custom not in {"defaults", "custom"}:
         raise ValueError("Unknown delivery choice")
     for key in DELIVERY:
-        if (
-            key in data["mandatory_blocks"]
-            or policy.get(key.partition(".")[0]) == "block"
-        ):
+        if locked(data, key):
             continue
         prior = policy.get(key)
         default = "block" if work else prior or "ask"
@@ -152,6 +156,14 @@ def delivery(data: dict[str, Any], ask: Ask) -> None:
         elif custom == "custom":
             default = ask(f"{key} allow/ask/block [{default}] ") or default
         policy[key] = default
+    for key in OPT_IN:
+        if locked(data, key):
+            policy[key] = "block"
+            continue
+        choice = policy.get(key, "block")
+        if custom == "custom":
+            choice = ask(f"{key} allow/ask/block [{choice}] ") or choice
+        policy[key] = choice
     if policy.get("github.push") != "block" and decision(policy, "git.push") == "block":
         print("git.push block also prohibits github.push")
         policy["github.push"] = "block"
