@@ -102,6 +102,7 @@ def test_given_record_separator_in_message_when_scanning_then_trailer_still_foun
         ["--range=--output=leak.txt..HEAD"],
         ["--range", "base..--output=leak.txt"],
         ["--env", "PR_BODY"],
+        ["--range", "a\x00b..HEAD"],
         [],
     ],
     ids=[
@@ -112,6 +113,7 @@ def test_given_record_separator_in_message_when_scanning_then_trailer_still_foun
         "option-as-base",
         "option-as-head",
         "unknown-variable",
+        "nul-in-range",
         "no-arguments",
     ],
 )

@@ -698,19 +698,20 @@ def action(tokens: list[str], shell: Shell) -> str:
     return "allow"
 
 
-def writes_message(part: list[str]) -> bool:
+def writes_message(part: list[str], shell: Shell) -> bool:
     for i, word in enumerate(part):
         name = Path(word).name
-        words = set(part[i + 1 :])
+        args = part[i + 1 :]
         if name == "gh":
-            return "pr" in words and bool(GH_MESSAGES & words)
+            return "pr" in args and bool(GH_MESSAGES.intersection(args))
         if name == "git":
-            return bool(GIT_MESSAGES & words)
+            parsed = git_options(args, shell.cwd)
+            return bool(parsed and parsed[0] and parsed[0][0] in GIT_MESSAGES)
     return False
 
 
 def attribution_rule(part: list[str], shell: Shell) -> str:
-    if not writes_message(part):
+    if not writes_message(part, shell):
         return "allow"
     if not any(AI_ATTRIBUTION.search(word) for word in part):
         return "allow"

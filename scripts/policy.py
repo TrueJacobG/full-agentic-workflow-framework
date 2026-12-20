@@ -26,16 +26,14 @@ AGENTS = {
     "agy": ".gemini/GEMINI.md",
 }
 TRAILER_TOOLS = (
-    r"@anthropic\.com|@openai\.com|@cursor\.com|aider\.chat|devin-ai"
+    r"(?:@anthropic\.com|@openai\.com|@cursor\.com|aider\.chat)(?![\w.-])|devin-ai"
     r"|\bclaude (?:code|opus|sonnet|haiku|fable|\d)|\b(?:copilot|codex|chatgpt)\b"
-    r"|\bgemini (?:cli|code assist|\d)|\bcursor agent\b"
+    r"|\bgemini(?:[- ]cli|[- ]code[- ]assist| \d)|\bcursor agent\b"
 )
-FOOTER_TOOLS = (
-    r"claude code|claude\.ai/code|codex|copilot|gemini cli|cursor|chatgpt|aider|devin"
-)
+FOOTER_TOOLS = r"claude|codex|copilot|gemini|cursor|chatgpt|aider|devin"
 AI_ATTRIBUTION = re.compile(
     rf"co-authored-by\s*[:=][^\n;]{{0,200}}?(?:{TRAILER_TOOLS})"
-    rf"|(?:generated|created|made|written)\s+(?:with|by)\s+\[?(?:{FOOTER_TOOLS})(?![\w-])"
+    rf"|(?:generated|created|made|written)\s+(?:with|by)\s+[\[*_]*(?:{FOOTER_TOOLS})(?![\w-])"
     r"|🤖\s*generated",
     re.IGNORECASE,
 )

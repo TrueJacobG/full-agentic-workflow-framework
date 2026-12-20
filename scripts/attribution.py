@@ -58,7 +58,7 @@ def main(
         return 2
     try:
         findings = range_findings(args.range) if args.range else []
-    except (subprocess.CalledProcessError, OSError):
+    except (subprocess.CalledProcessError, OSError, ValueError):
         print("Cannot read the revision range", file=sys.stderr)
         return 2
     findings += text_findings(args.env, values)

@@ -70,7 +70,7 @@ With `git.ai_attribution` blocked, the guard denies `git commit`, `git merge`, `
 
 The guard cannot read `-F` files, `--body-file` files, editor messages or text assembled before the command, and quoting tricks such as `$'...\x61'` hide a name from it. It does not cover `gh pr comment` or `gh pr review`, or tools that its list does not name.
 
-Stop the client writing the text first (see [agents/compatibility.md](../agents/compatibility.md#stop-clients-adding-attribution)). CI backs the guard with `python3 -m scripts.attribution --range BASE..HEAD --env PR_TITLE --env PR_BODY` on every pull request except Dependabot's. It prints only commit hashes and variable names. A GitHub squash merge copies the branch commit messages unless the repository sets the squash message to the pull request body.
+Stop the client writing the text first (see [agents/compatibility.md](../agents/compatibility.md#stop-clients-adding-attribution)). CI backs the guard with `python3 -m scripts.attribution --range BASE..HEAD --env PR_TITLE --env PR_BODY` on every pull request except Dependabot's, including when its title or body is edited. It prints only commit hashes and variable names. A GitHub squash merge copies the branch commit messages unless the repository sets the squash message to the pull request body.
 
 Rollback to a guard that predates this control stops enforcing it. Rollback prints a warning when the profile does not allow the control, and refuses it when the control is a mandatory block.
 
