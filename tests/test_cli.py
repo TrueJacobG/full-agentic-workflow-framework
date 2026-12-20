@@ -65,6 +65,7 @@ def test_interrupt_stops_cleanly(
     assert main() == 130
     err = capsys.readouterr().err
     assert "interrupted" in err
+    assert "doctor" in err
     assert "Traceback" not in err
 
 

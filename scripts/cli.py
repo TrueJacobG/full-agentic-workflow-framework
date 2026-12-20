@@ -373,7 +373,10 @@ def main() -> int:
         finally:
             os.close(lock)
     except KeyboardInterrupt:
-        print("\nStopped: interrupted.", file=sys.stderr)
+        print(
+            "\nStopped: interrupted. Run doctor if managed files may have changed.",
+            file=sys.stderr,
+        )
         return 130
     except (OSError, ValueError, TypeError, RuntimeError, EOFError) as error:
         print(
