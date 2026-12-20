@@ -6,9 +6,10 @@ ASK_RULE = re.compile(r"(?:Edit|Write)\((.+)\)")
 
 
 def glob_pattern(glob: str) -> re.Pattern[str]:
-    parts = re.split(r"(\*\*|\*)", glob.lstrip("/"))
+    parts = re.split(r"(\*\*/|\*\*|\*)", glob.removeprefix("./").lstrip("/"))
     body = "".join(
-        {"**": ".*", "*": "[^/]*"}.get(part, re.escape(part)) for part in parts
+        {"**/": "(?:.*/)?", "**": ".*", "*": "[^/]*"}.get(part, re.escape(part))
+        for part in parts
     )
     return re.compile(body + r"\Z")
 
@@ -24,14 +25,25 @@ def ask_globs(settings: Path) -> list[str]:
 
 
 def project_ask(path: Path) -> bool:
+    path = path.resolve()
+    root = next((p for p in path.parents if (p / ".git").exists()), None)
+    if root is None:
+        return False
     for folder in path.parents:
         settings = folder / ".claude/settings.json"
+        if settings.resolve() != settings:
+            return True
         if not settings.is_file():
+            if folder == root:
+                break
             continue
         try:
             globs = ask_globs(settings)
         except (OSError, ValueError, TypeError):
             return True
         relative = path.relative_to(folder).as_posix()
-        return any(glob_pattern(g).match(relative) for g in globs)
+        if any(glob_pattern(g).match(relative) for g in globs):
+            return True
+        if folder == root:
+            break
     return False

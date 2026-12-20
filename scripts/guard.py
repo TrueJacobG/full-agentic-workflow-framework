@@ -5,14 +5,31 @@ import shlex
 import subprocess
 import sys
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
-from .commands import reads_only, shell_rule, tokenize
+from .commands import (
+    joined,
+    lead_index,
+    placements,
+    reads_only,
+    shell_rule,
+    strictest,
+    tokenize,
+)
 from .edits import PATCH_HEADER, edits, style_violation
 from .install import approved
-from .policy import AGENTS, decision, protected, setup_file, validate
+from .policy import (
+    AGENTS,
+    decision,
+    enforce_style,
+    knowledge,
+    protected,
+    setup_file,
+    under,
+    validate,
+)
 from .project import project_ask
 
 REASON = "FF denied this action. Check the local policy and client controls."
@@ -49,6 +66,8 @@ class Scope:
     home: Path
     private: list[Path]
     exceptions: list[Path]
+    vaults: list[Path]
+    policy: dict[str, str]
 
     def forbids(self, token: str, writes: bool) -> bool:
         target = expand(token, self.base, self.home)
@@ -56,11 +75,51 @@ class Scope:
             writes and setup_file(target, self.home)
         )
 
-    def touches_forbidden(self, command: str) -> bool:
-        mutating = not reads_only(command)
-        words = (word for part in tokenize(command) for word in part)
-        pieces = (p for word in words for p in re.split(PATH_SEPARATORS, word) if p)
-        return any(self.forbids(piece, mutating) for piece in pieces)
+    def access(self, token: str, operation: str) -> str:
+        if self.forbids(token, operation != "read"):
+            return "block"
+        target = expand(token, self.base, self.home)
+        if not self.vaults or not (
+            under(target.absolute(), self.vaults)
+            or under(target.resolve(), self.vaults)
+        ):
+            return "allow"
+        if operation == "shell":
+            return strictest(
+                [
+                    knowledge(self.policy, k)
+                    for k in ("read", "create", "write", "delete")
+                ]
+            )
+        if operation == "write" and not target.exists():
+            operation = "create"
+        return knowledge(self.policy, operation)
+
+    def shell_access(self, command: str, env: Mapping[str, str]) -> str:
+        levels = ["allow"]
+        text = joined(command)
+        parts = tokenize(text)
+        spots = placements(text, parts, self.base, env)
+        moved = False
+        for part, (cwd, tracked) in zip(parts, spots, strict=True):
+            if moved and not tracked:
+                return "block"
+            scope = replace(self, base=cwd)
+            op = (
+                "read"
+                if part[0] in {"cd", "pushd"} or reads_only(shlex.join(part))
+                else "shell"
+            )
+            for word in part:
+                candidates = {
+                    word,
+                    *re.split(PATH_SEPARATORS, word),
+                    *re.split(r"[=<>@]+", word),
+                }
+                levels.extend(scope.access(piece, op) for piece in candidates if piece)
+            idx = lead_index(part)
+            moved |= idx < len(part) and part[idx] in {"cd", "pushd", "popd"}
+        return strictest(levels)
 
 
 def file_paths(value: Any, name: str = "") -> list[str]:
@@ -147,9 +206,23 @@ def inspect_event(
         pack, operation = bound.groups()
         operation = profile.get("mcp_bindings", {}).get(tool, operation)
         key = pack + "." + operation
-        if pack not in profile["packs"] or key not in policy:
+        if pack not in profile["packs"] or (
+            key not in policy and pack + ".unknown" not in policy
+        ):
             return deny(agent)
         provider = decision(policy, key)
+        if pack in {"obsidian", "canvas", "excalidraw"} and profile["vaults"]:
+            provider = strictest(
+                [
+                    provider,
+                    knowledge(
+                        policy,
+                        "read"
+                        if operation in {"read", "search", "view"}
+                        else operation,
+                    ),
+                ]
+            )
         if provider == "block":
             return deny(agent)
         if provider == "ask":
@@ -159,6 +232,8 @@ def inspect_event(
         home or Path.home(),
         [Path(p).expanduser().resolve() for p in profile["private"]],
         [Path(p).expanduser() for p in profile["exceptions"]],
+        [Path(p).expanduser() for p in profile["vaults"]],
+        policy,
     )
     command = " ".join(
         v
@@ -170,14 +245,25 @@ def inspect_event(
     if tool == "apply_patch" and PATCH_HEADER not in command:
         return deny(agent)
     writes = bool(WRITE_TOOL.search(tool)) or not READ_TOOL.search(tool)
+    operation = (
+        "read"
+        if not writes
+        else "delete"
+        if re.search("delete|remove", tool)
+        else "shell"
+        if "move" in tool
+        else "write"
+    )
     for edit in edits(tool, args, command):
         target = expand(edit.path, scope.base, scope.home)
         style_denied = (
-            writes
-            and profile.get("enforce_style", True)
-            and style_violation(edit, target)
+            writes and enforce_style(profile, target) and style_violation(edit, target)
         )
-        if scope.forbids(edit.path, writes) or style_denied:
+        if edit.kind == "move":
+            level = strictest([level, scope.access(edit.path, "read")])
+        op = "delete" if edit.kind in {"delete", "move"} else operation
+        level = strictest([level, scope.access(edit.path, op)])
+        if level == "block" or style_denied:
             return deny(agent)
         if writes and project_ask(target):
             level = "ask"
@@ -185,11 +271,15 @@ def inspect_event(
         shell = shell_rule(
             command, scope.base, policy, os.environ if env is None else env
         )
-        if shell == "block" or scope.touches_forbidden(command):
-            return deny(agent)
-        if shell == "ask":
-            level = shell
-    if any(scope.forbids(v, writes) for v in file_paths(args)):
+        level = strictest(
+            [
+                level,
+                shell,
+                scope.shell_access(command, os.environ if env is None else env),
+            ]
+        )
+    level = strictest([level, *(scope.access(v, operation) for v in file_paths(args))])
+    if level == "block":
         return deny(agent)
     return deny(agent, True) if level == "ask" else {}
 

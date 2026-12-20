@@ -18,9 +18,16 @@ FILES = (
 )
 
 
-def revision(root: Path) -> str:
+LEGACY = tuple(
+    name
+    for name in FILES
+    if name not in ("scripts/project.py", "scripts/source.py", "scripts/edits.py")
+)
+
+
+def revision(root: Path, files: tuple[str, ...] = FILES) -> str:
     sources = {}
-    for name in FILES:
+    for name in files:
         file = root / name
         if file.resolve() != file or not file.is_file():
             raise ValueError("Missing or redirected guard source")
@@ -37,9 +44,12 @@ def directory(home: Path, key: str) -> Path:
 
 def verified(home: Path, key: str) -> Path:
     root = directory(home, key)
-    if revision(root) != key or any(
-        p.is_symlink() or str(p.relative_to(root)) not in (*FILES, "scripts")
-        for p in root.rglob("*")
+    entries = list(root.rglob("*"))
+    names = {str(p.relative_to(root)) for p in entries}
+    manifests = (FILES, LEGACY, (*LEGACY, "scripts/project.py"))
+    if any(p.is_symlink() for p in entries) or not any(
+        names == {*manifest, "scripts"} and revision(root, manifest) == key
+        for manifest in manifests
     ):
         raise ValueError("Guard integrity failure")
     return root

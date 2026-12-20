@@ -4,7 +4,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
-from .policy import protected
+from .policy import HOME_SECRETS, home_roots, protected_with_roots
 
 LANG = {
     ".ts": "typescript",
@@ -110,8 +110,13 @@ def choose(strategy: str, occupied: bool, existing: bool) -> str:
 def survey(roots: list[Path], private: list[Path]) -> dict[str, dict[str, Any]]:
     result: dict[str, dict[str, Any]] = {}
     private = private + [p.resolve() for p in private]
+    secrets = home_roots(Path.home(), HOME_SECRETS)
     for root in roots:
-        if not root.is_dir() or root.resolve() != root or protected(root, private):
+        if (
+            not root.is_dir()
+            or root.resolve() != root
+            or protected_with_roots(root, private, secrets)
+        ):
             raise ValueError("Unavailable or protected workspace")
         stack: dict[Path, Path] = {}
         owners: dict[Path, str] = {}
@@ -136,7 +141,7 @@ def survey(roots: list[Path], private: list[Path]) -> dict[str, dict[str, Any]]:
                 if not n.startswith(".")
                 and n not in SKIP
                 and not (directory / n).is_symlink()
-                and not protected(directory / n, private)
+                and not protected_with_roots(directory / n, private, secrets)
             )
             if repo is None:
                 continue
@@ -148,7 +153,7 @@ def survey(roots: list[Path], private: list[Path]) -> dict[str, dict[str, Any]]:
                 if (
                     file.is_symlink()
                     or name.startswith(".env")
-                    or protected(file, private)
+                    or protected_with_roots(file, private, secrets)
                 ):
                     continue
                 visible.append(name)

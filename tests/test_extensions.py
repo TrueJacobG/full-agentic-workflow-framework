@@ -187,3 +187,84 @@ def test_manual_snapshot(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> 
     frozen = next((home / ".ff-backups/guards").glob("*/hook.py"))
     assert str(frozen) in capsys.readouterr().out
     assert not (home / ".claude/settings.json").exists()
+
+
+@pytest.mark.parametrize("modules", [[], ["project"]])
+def test_legacy_snapshot_requires_exact_original_contents(
+    tmp_path: Path, modules: list[str]
+) -> None:
+    from scripts.install import digest
+    from scripts.runtime import verified
+
+    files = {
+        "hook.py": "launcher",
+        **{
+            f"scripts/{k}.py": k
+            for k in ["__init__", "guard", "install", "commands", "policy", *modules]
+        },
+    }
+    key = digest(json.dumps(files, sort_keys=True))
+    root = tmp_path / ".ff-backups/guards" / key
+    (root / "scripts").mkdir(parents=True)
+    for name, value in files.items():
+        (root / name).write_text(value)
+    assert verified(tmp_path, key) == root
+    (root / "scripts/guard.py").write_text("changed")
+    with pytest.raises(ValueError):
+        verified(tmp_path, key)
+
+
+@pytest.mark.parametrize(
+    "new_controls", ["", "knowledge.read", "git.chain", "git.stage_all"]
+)
+def test_upgrading_old_install_and_matching_rollback(
+    tmp_path: Path, new_controls: str
+) -> None:
+    import shutil
+
+    from scripts.extensions import registrations
+    from scripts.install import apply, digest, plan, snapshot_data
+
+    root = tmp_path / "ff"
+    home = tmp_path / "home"
+    home.mkdir()
+    (root / "local").mkdir(parents=True)
+    (root / "core").mkdir()
+    (root / "core/session.md").write_text("rules")
+    shutil.copy("hook.py", root)
+    shutil.copytree("integrations", root / "integrations")
+    shutil.copytree("scripts", root / "scripts")
+    data = json.loads(Path("profile.example.json").read_text())
+    data.update(skills=[], agents=["codex"], hooks=["codex"])
+    files = {
+        "hook.py": "launcher",
+        **{
+            f"scripts/{k}.py": k
+            for k in ["__init__", "guard", "install", "commands", "policy"]
+        },
+    }
+    key = digest(json.dumps(files, sort_keys=True))
+    apply(
+        home,
+        plan(home, registrations(root, home, data["hooks"], key), "integrate"),
+        profile=data,
+        guard=key,
+    )
+    old = home / ".ff-backups/guards" / key
+    (old / "scripts").mkdir(parents=True)
+    for name, value in files.items():
+        (old / name).write_text(value)
+    if new_controls:
+        data["permissions"][new_controls] = "block"
+        data["mandatory_blocks"] = [new_controls]
+    (root / "local/profile.json").write_text(json.dumps(data))
+    assert run(root, home, "update", True, lambda q: "APPLY") == 0
+    current = snapshot_data(home)["guard"]
+    assert current != key
+    if new_controls:
+        with pytest.raises(ValueError, match="incompatible"):
+            run(root, home, "rollback", True, lambda q: "APPLY")
+        assert snapshot_data(home)["guard"] == current
+    else:
+        assert run(root, home, "rollback", True, lambda q: "APPLY") == 0
+        assert snapshot_data(home)["guard"] == key
