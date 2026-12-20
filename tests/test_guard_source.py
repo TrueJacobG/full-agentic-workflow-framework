@@ -100,7 +100,7 @@ REJECTED = {
     "ts-ignore": ("// @ts-ignore", ["directive"]),
     "ts-nocheck-block": ("/* @ts-nocheck */", ["directive"]),
 }
-ACCEPTED = {
+ACCEPTED: dict[str, tuple[str, list[str]]] = {
     "negated-regex-after-return": (
         "function f(s) { return !/^https?:\\/\\//.test(s); }",
         [],

@@ -142,11 +142,11 @@ Use a Python environment containing pytest and pytest-cov for behavior and cover
 ```sh
 ruff format --check .
 ruff check .
-mypy scripts hook.py
-python3 -m pytest --cov=scripts --cov-fail-under=85
+mypy scripts hook.py tests
+python3 -m pytest --cov
 ```
 
-[MIT license](LICENSE). External tools and skills retain their own licenses.
+Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request and [SECURITY.md](SECURITY.md) to report a vulnerability. [MIT license](LICENSE). External tools and skills retain their own licenses.
 
 ## Working across repositories
 

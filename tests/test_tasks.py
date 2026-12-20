@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -7,8 +8,8 @@ from scripts.extensions import git
 from scripts.tasks import branch, note, workspace
 
 
-def settings(root: Path) -> dict:
-    d = json.loads(Path("profile.example.json").read_text())
+def settings(root: Path) -> dict[str, Any]:
+    d: dict[str, Any] = json.loads(Path("profile.example.json").read_text())
     d.update(
         roots=[str(root)],
         vaults=[str(root / "notes")],
@@ -120,12 +121,13 @@ def test_note_policy(tmp_path: Path) -> None:
     data = settings(tmp_path)
     (tmp_path / "notes").mkdir()
     assert note(data, 0, "task", {}, "", False) == "absent"
-    for bad in [
+    bads: list[dict[str, Any]] = [
         {},
         {"objective": 1},
         {"objective": "x" * 9000},
         {"objective": "x", "raw": "bad"},
-    ]:
+    ]
+    for bad in bads:
         with pytest.raises(ValueError):
             note(data, 0, "task", bad, "absent", True)
     data["permissions"] = {"obsidian": "block"}
@@ -304,7 +306,7 @@ def test_session_ownership(tmp_path: Path) -> None:
 
     def act(
         op: str, key: str = "topic", owner: str = "", answer: str = "APPLY"
-    ) -> dict:
+    ) -> dict[str, Any]:
         return managed(
             tmp_path,
             cfg,
@@ -377,7 +379,7 @@ def test_squash_cleanup_requires_exact_pr(
     }
     real = subprocess.run
 
-    def run(cmd: list[str], **kwargs: object) -> subprocess.CompletedProcess:
+    def run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[Any]:
         if cmd[0] == "gh":
             return subprocess.CompletedProcess(cmd, 0, json.dumps(proof).encode())
         return real(cmd, **kwargs)
@@ -431,14 +433,15 @@ def test_session_after_branch_switch(
     (store / "state.json").write_text(json.dumps({"profile": cfg}))
     monkeypatch.setattr("builtins.input", lambda q: "APPLY")
 
-    def call(op: str, *args: str) -> dict:
+    def call(op: str, *args: str) -> dict[str, Any]:
         monkeypatch.setattr(
             sys,
             "argv",
             ["tasks", op, "topic", "--repo", str(repo), "--base", "main", *args],
         )
         main()
-        return json.loads(capsys.readouterr().out)
+        out: dict[str, Any] = json.loads(capsys.readouterr().out)
+        return out
 
     with pytest.raises(ValueError):
         call("start")
