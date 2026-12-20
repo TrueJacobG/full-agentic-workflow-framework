@@ -54,11 +54,16 @@ An edit that replaces part of a file may stop inside an open JSX element. The ch
 | Open a pull request | github.create |
 | Merge or enable automatic merge | github.merge |
 | Commit or push in a command that runs other commands first | git.chain, off by default |
-| Stage everything with `git add .`, `-A`, `-u` or `:/` | git.stage_all, off by default |
+| Stage everything: `git add .`, `-A`, `-u`, `:/`, a pathspec that covers the current directory, or `git commit -a` | git.stage_all, off by default |
 
 Both extra permissions default to block, and a missing key counts as block. A custom delivery choice asks about each. A blocked `git` group or an employer block on either key wins.
 
-A chained commit or push runs only when `git.chain` is not block and the guard can tell where it will run. It accepts commands joined by `&&`, `;` or a new line. `cd DIR` and `pushd DIR` before `&&` change the directory it checks, with a plain absolute or relative path. It denies pipes, `||`, `&`, subshells, groups, loops, conditions, `eval`, `source`, `exec`, `$` or `~` in the path, a `;` after a `cd`, and any earlier command that may switch branch (`checkout`, `switch`, `reset`, `merge`, `rebase`, `pull`, `cherry-pick`, `branch`, `gh ... checkout`). Every other commit and push rule still applies to each command in the chain. The branch is read from the directory the command would run in, including a subdirectory of a repository. It cannot see what a script or another program in the chain does, such as a test runner that switches branch, and it reads the branch before the chain starts. A commit message built with `$(...)` or a here-document counts as a subshell and is denied inside a chain.
+A chained commit or push runs only when `git.chain` is not block and the guard can resolve, before anything runs, which directory and branch each command will use. Every other commit and push rule still applies to each command in the chain.
+
+- Accepted: commands joined by `&&`, `;` or a new line, with an optional `cd DIR` or `pushd DIR` before `&&` using a plain absolute or relative path. The branch is read from that directory, including a subdirectory of a repository.
+- Denied: anything it cannot resolve statically. That covers pipes, `||`, `&`, subshells, groups, loops, conditions, `eval` and `source`, `$(...)` or backticks anywhere in the command, a `cd` target that uses variables, `~`, `-`, globs or `CDPATH`, and a `cd` followed by `;` or a new line.
+- Denied: a command before the commit or push that may switch branch or change push settings, such as `checkout`, `switch`, `reset`, `merge`, `rebase`, `pull`, `branch` with a name, `config` writes, `remote`, `worktree`, `stash`, `init`, `clone`, `gh pr checkout`, `gh pr merge` and `gh pr close`. It also denies a git call with options it cannot parse.
+- Not covered: what a script or another program in the chain does, such as a test runner that switches branch.
 
 Choose defaults or custom during configuration. Work starts with delivery blocked. Employer blocks recorded in mandatory_blocks cannot be removed through an ordinary update. An editable pack choice that conflicts with the work default is reviewed individually. A blocked group wins. To open a PR without pushing, use an already published branch and put `--head BRANCH` immediately after `gh pr create`. FF treats other forms as potentially pushing. Commands that may also stage or commit can require multiple permissions.
 

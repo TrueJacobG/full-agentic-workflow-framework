@@ -56,19 +56,17 @@ def check_choices(repo: Path, data: dict[str, Any]) -> None:
         raise ValueError("Unknown pack. Register private tools through ff-personalize.")
     mandatory = set(data.get("mandatory_blocks", []))
     if mandatory:
-        supported = (
-            set(DELIVERY)
-            | set(OPT_IN)
-            | {
-                "git",
-                "github",
-                "dependencies",
-                "dependencies.restore",
-                "dependencies.add",
-                "production",
-                "secrets",
-            }
-        )
+        supported = {
+            *DELIVERY,
+            *OPT_IN,
+            "git",
+            "github",
+            "dependencies",
+            "dependencies.restore",
+            "dependencies.add",
+            "production",
+            "secrets",
+        }
         for name, (_, reads, writes, _, _) in packs(repo).items():
             supported.add(name)
             supported.update(name + "." + op for op in (reads + " " + writes).split())
@@ -122,6 +120,11 @@ def connections(repo: Path, data: dict[str, Any]) -> dict[str, Any]:
     return result
 
 
+def locked(data: dict[str, Any], key: str) -> bool:
+    group = data["permissions"].get(key.partition(".")[0])
+    return key in data["mandatory_blocks"] or group == "block"
+
+
 def delivery(data: dict[str, Any], ask: Ask) -> None:
     work = data["environment"] == "work"
     policy = data["permissions"]
@@ -139,10 +142,7 @@ def delivery(data: dict[str, Any], ask: Ask) -> None:
     if custom not in {"defaults", "custom"}:
         raise ValueError("Unknown delivery choice")
     for key in DELIVERY:
-        if (
-            key in data["mandatory_blocks"]
-            or policy.get(key.partition(".")[0]) == "block"
-        ):
+        if locked(data, key):
             continue
         prior = policy.get(key)
         default = "block" if work else prior or "ask"
@@ -157,11 +157,13 @@ def delivery(data: dict[str, Any], ask: Ask) -> None:
             default = ask(f"{key} allow/ask/block [{default}] ") or default
         policy[key] = default
     for key in OPT_IN:
-        locked = key in data["mandatory_blocks"] or policy.get("git") == "block"
+        if locked(data, key):
+            policy[key] = "block"
+            continue
         choice = policy.get(key, "block")
-        if custom == "custom" and not locked:
+        if custom == "custom":
             choice = ask(f"{key} allow/ask/block [{choice}] ") or choice
-        policy[key] = "block" if locked else choice
+        policy[key] = choice
     if policy.get("github.push") != "block" and decision(policy, "git.push") == "block":
         print("git.push block also prohibits github.push")
         policy["github.push"] = "block"
