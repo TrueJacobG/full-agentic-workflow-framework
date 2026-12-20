@@ -23,16 +23,12 @@ AGENTS = {
     "copilot": ".copilot/copilot-instructions.md",
     "agy": ".gemini/GEMINI.md",
 }
+LINT_DIRECTIVE = re.compile(r"eslint-disable|@ts-(?:ignore|nocheck|expect-error)")
+SECRET_SEGMENTS = {".ssh", ".aws", ".gnupg", ".kube", ".wrangler", ".expo"}
 HOME_SECRETS = (
-    ".ssh",
-    ".aws",
     ".config/gcloud",
     ".config/neon",
     ".config/gh",
-    ".wrangler",
-    ".expo",
-    ".gnupg",
-    ".kube",
     ".ff-backups",
     "Library/Keychains",
     ".docker/config.json",
@@ -43,41 +39,44 @@ HOME_SECRETS = (
 )
 CREDENTIAL_FILES = {".git-credentials", ".netrc", ".pypirc", ".envrc"}
 CREDENTIAL_NAME = re.compile(
-    r"^id_(?:rsa|ed25519|ecdsa|dsa)|serviceaccount|^secrets\.[^/]+$"
+    r"^id_(?:rsa|ed25519|ecdsa|dsa)|service[-_]?account|^secrets\."
     r"|\.(?:pem|key|crt|cer|der|p12|pfx|p7b|p7c|jks|keystore)$"
 )
 SETUP_FILES = (
     *AGENTS.values(),
     *HOOKS.values(),
+    ".agents/AGENTS.md",
+    ".agents/configs",
+    ".agents/hooks",
+    ".claude/settings.local.json",
+    ".claude/hooks",
     ".codex/config.toml",
+    ".codex/rules",
+    ".copilot/hooks",
+    ".copilot/settings.json",
+    ".copilot/config.json",
     ".gemini/AGENTS.md",
+    ".gemini/settings.json",
     ".gemini/config/config.json",
     ".gemini/config/skills.json",
-    ".copilot/hooks",
 )
+GIT_CONFIG_FILES = {"config", "config.worktree"}
 
 
-def within(path: Path, roots: list[Path]) -> bool:
-    return any(path == root or path.is_relative_to(root) for root in roots)
+def under(path: Path, roots: list[Path]) -> bool:
+    text = str(path).casefold()
+    folded = [str(root).casefold() for root in roots]
+    return any(text == root or text.startswith(root + "/") for root in folded)
 
 
 def home_roots(home: Path, entries: tuple[str, ...]) -> list[Path]:
-    return [base / entry for base in {home, home.resolve()} for entry in entries]
+    roots = [home / entry for entry in entries]
+    return [*roots, *(root.resolve() for root in roots)]
 
 
-def in_private(path: Path, private: list[Path]) -> bool:
-    text = str(path).casefold()
-    return any(
-        path.is_relative_to(d)
-        or text.startswith(str(d).casefold() + "/")
-        or text == str(d).casefold()
-        for d in private
-    )
-
-
-def in_git_hooks(path: Path) -> bool:
+def in_git(path: Path, names: set[str]) -> bool:
     parts = [s.casefold() for s in path.parts]
-    return any(a == ".git" and b == "hooks" for a, b in pairwise(parts))
+    return any(a == ".git" and b in names for a, b in pairwise(parts))
 
 
 def credential_name(path: Path, exceptions: list[Path]) -> bool:
@@ -99,9 +98,10 @@ def protected(
 ) -> bool:
     secrets = home_roots(home or Path.home(), HOME_SECRETS)
     return any(
-        in_private(p, private)
-        or within(p, secrets)
-        or in_git_hooks(p)
+        under(p, private)
+        or under(p, secrets)
+        or SECRET_SEGMENTS.intersection(s.casefold() for s in p.parts)
+        or in_git(p, {"hooks"})
         or credential_name(p, exceptions or [])
         for p in (path.absolute(), path.resolve())
     )
@@ -109,7 +109,10 @@ def protected(
 
 def setup_file(path: Path, home: Path | None = None) -> bool:
     roots = home_roots(home or Path.home(), SETUP_FILES)
-    return any(within(p, roots) for p in (path.absolute(), path.resolve()))
+    return any(
+        under(p, roots) or in_git(p, GIT_CONFIG_FILES)
+        for p in (path.absolute(), path.resolve())
+    )
 
 
 def decision(policy: dict[str, str], action: str) -> str:

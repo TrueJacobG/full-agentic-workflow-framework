@@ -5,26 +5,20 @@ import shlex
 import subprocess
 import sys
 from collections.abc import Mapping
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from .commands import shell_rule, tokenize
+from .commands import reads_only, shell_rule, tokenize
 from .install import approved
 from .policy import AGENTS, decision, protected, setup_file, validate
 from .project import project_ask
 
 REASON = "FF denied this action. Check the local policy and client controls."
-READ_TOOLS = {
-    "read",
-    "read_file",
-    "view_file",
-    "grep",
-    "grep_search",
-    "glob",
-    "ls",
-    "list_dir",
-    "find_by_name",
-}
+PATCH_HEADER = "*** Begin Patch"
+PATH_SEPARATORS = r"[=<>@\s()`;&|]+"
+READ_TOOL = re.compile(r"(?:^|_)(?:read|view|list|search|grep|glob|find|ls)(?:_|$)")
+WRITE_TOOL = re.compile(r"write|edit|patch|delete|create|update|replace|move|remove")
 
 
 def deny(agent: str, ask: bool = False) -> dict[str, Any]:
@@ -45,8 +39,28 @@ def deny(agent: str, ask: bool = False) -> dict[str, Any]:
 def expand(token: str, base: Path, home: Path) -> Path:
     for prefix in ("~", "$HOME", "${HOME}"):
         if token == prefix or token.startswith(prefix + "/"):
-            return base / (str(home) + token[len(prefix) :])
+            return Path(str(home) + token[len(prefix) :])
     return base / token
+
+
+@dataclass(frozen=True)
+class Scope:
+    base: Path
+    home: Path
+    private: list[Path]
+    exceptions: list[Path]
+
+    def forbids(self, token: str, writes: bool) -> bool:
+        target = expand(token, self.base, self.home)
+        return protected(target, self.private, self.exceptions, self.home) or (
+            writes and setup_file(target, self.home)
+        )
+
+    def touches_forbidden(self, command: str) -> bool:
+        mutating = not reads_only(command)
+        words = (word for part in tokenize(command) for word in part)
+        pieces = (p for word in words for p in re.split(PATH_SEPARATORS, word) if p)
+        return any(self.forbids(piece, mutating) for piece in pieces)
 
 
 def file_paths(value: Any, name: str = "") -> list[str]:
@@ -110,7 +124,7 @@ def source_violation(path: str, content: str) -> bool:
 
 
 def edits(args: dict[str, Any], command: str) -> list[tuple[str, str]]:
-    if command.startswith("*** Begin Patch"):
+    if PATCH_HEADER in command:
         files = []
         for block in re.split(
             r"^\*\*\* (?:Update File|Add File|Delete File|Move to): ",
@@ -179,11 +193,12 @@ def inspect_event(
             return deny(agent)
         if provider == "ask":
             level = "ask"
-    home = home or Path.home()
-    environment = os.environ if env is None else env
-    base = Path(event.get("cwd", str(Path.cwd())))
-    private = [Path(p).expanduser().resolve() for p in profile["private"]]
-    exceptions = [Path(p).expanduser() for p in profile["exceptions"]]
+    scope = Scope(
+        Path(event.get("cwd", str(Path.cwd()))),
+        home or Path.home(),
+        [Path(p).expanduser().resolve() for p in profile["private"]],
+        [Path(p).expanduser() for p in profile["exceptions"]],
+    )
     command = " ".join(
         v
         for k, v in args.items()
@@ -191,35 +206,27 @@ def inspect_event(
         and k
         in {"cmd", "command", "commandline", "command_line", "script", "patch", "input"}
     )
-    if tool == "apply_patch" and not command.startswith("*** Begin Patch"):
+    if tool == "apply_patch" and PATCH_HEADER not in command:
         return deny(agent)
-    writes = tool not in READ_TOOLS
+    writes = bool(WRITE_TOOL.search(tool)) or not READ_TOOL.search(tool)
     for path, content in edits(args, command):
-        target = expand(path, base, home)
-        if protected(target, private, exceptions, home):
+        style = (
+            writes and profile.get("enforce_style") and source_violation(path, content)
+        )
+        if scope.forbids(path, writes) or style:
             return deny(agent)
-        if writes and setup_file(target, home):
-            return deny(agent)
-        if writes and profile.get("enforce_style") and source_violation(path, content):
-            return deny(agent)
-        if writes and project_ask(target):
+        if writes and project_ask(expand(path, scope.base, scope.home)):
             level = "ask"
-    if not command.startswith("*** Begin Patch"):
-        shell = shell_rule(command, base, policy, environment)
-        if shell == "block":
+    if not command.startswith(PATCH_HEADER):
+        shell = shell_rule(
+            command, scope.base, policy, os.environ if env is None else env
+        )
+        if shell == "block" or scope.touches_forbidden(command):
             return deny(agent)
         if shell == "ask":
             level = shell
-        for part in tokenize(command):
-            for token in part:
-                for piece in token.split("="):
-                    if piece and protected(
-                        expand(piece, base, home), private, exceptions, home
-                    ):
-                        return deny(agent)
-    for value in file_paths(args):
-        if protected(expand(value, base, home), private, exceptions, home):
-            return deny(agent)
+    if any(scope.forbids(v, writes) for v in file_paths(args)):
+        return deny(agent)
     return deny(agent, True) if level == "ask" else {}
 
 
