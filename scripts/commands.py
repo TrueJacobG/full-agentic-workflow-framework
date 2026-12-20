@@ -83,6 +83,12 @@ def configured(policy: dict[str, str], key: str, default: str = "allow") -> str:
     return default
 
 
+def strictest(levels: list[str]) -> str:
+    if "block" in levels:
+        return "block"
+    return "ask" if "ask" in levels else "allow"
+
+
 def git_read(root: Path, *args: str) -> str:
     if not root.is_dir():
         return ""
@@ -133,6 +139,25 @@ def safe_branch(root: Path, op: str, args: list[str]) -> bool:
         "HEAD:" + branch,
         "HEAD:refs/heads/" + branch,
     }
+
+
+def staged_only(flags: list[str]) -> bool:
+    values = iter(flags)
+    for flag in values:
+        if flag in {"-m", "--message", "-F", "--file"}:
+            if next(values, None) is None:
+                return False
+        elif flag not in {
+            "-s",
+            "--signoff",
+            "-S",
+            "--no-edit",
+            "--amend",
+            "--verbose",
+            "--quiet",
+        }:
+            return False
+    return True
 
 
 def git_rule(args: list[str], shell: Shell) -> str:
@@ -220,7 +245,34 @@ def git_rule(args: list[str], shell: Shell) -> str:
         "check-ref-format",
     ]:
         return "block"
-    return configured(policy, "git." + op)
+    levels = [configured(policy, "git." + op)]
+    if (
+        op in {"merge", "cherry-pick", "rebase", "pull"}
+        or op == "stash"
+        and "branch" in flags
+    ):
+        levels.append(configured(policy, "git.commit"))
+    if (
+        op in {"mv", "rm", "merge", "cherry-pick", "rebase", "pull", "reset"}
+        or op == "restore"
+        and any(
+            v == "--staged" or re.fullmatch("-[A-Za-z]*S[A-Za-z]*", v) for v in flags
+        )
+        or op == "checkout"
+        and ("--" in flags or len(flags) > 1 and flags[0] not in {"-b", "-B"})
+        or op == "stash"
+        and (
+            "branch" in flags
+            or "--index" in flags
+            or "--staged" in flags
+            or not flags
+            or flags[0] in {"push", "save"}
+        )
+        or op == "commit"
+        and not staged_only(flags)
+    ):
+        levels.append(configured(policy, "git.add"))
+    return strictest(levels)
 
 
 def action(tokens: list[str], shell: Shell) -> str:
@@ -294,6 +346,15 @@ def action(tokens: list[str], shell: Shell) -> str:
                 return configured(policy, "actions.dispatch", "ask")
             if args[0] == "run" and len(args) > 1:
                 return configured(policy, "actions." + args[1], "ask")
+            if args[:2] == ["pr", "create"] and not (
+                len(args) > 3 and args[2] == "--head" and not args[3].startswith("-")
+            ):
+                return strictest(
+                    [
+                        configured(policy, "github.create", "ask"),
+                        decision(policy, "github.push"),
+                    ]
+                )
             if args[0] == "pr" and len(args) > 1:
                 return configured(
                     policy,

@@ -9,9 +9,13 @@ Use only the settings from the approved client instructions. Consult local/index
 3. Identify the requested outcome. A question ends with an answer. Investigation ends with evidence, cause, impact and verification. A spike ends with tested assumptions, alternatives, a recommendation and unresolved risks. Planning ends with scope, acceptance examples and dependencies. A review ends with actionable findings. None of these authorizes a code change.
 4. Assess risk separately from size. Generated translation churn alone needs no architecture review. One authorization line can require full review.
 
+For intermittent symptoms separate evidence from possible causes. If the symptom disappears, report what remains unknown and agree on the next observation before making a speculative change. When an approach has failed twice, stop repeating it. Summarize what failed, reconsider the assumption and ask the user one specific question that could unblock progress. Stop earlier for a missing decision, protected operation or safety risk.
+
 ## Size and planning
 
 XS covers an established routine. Run its procedure and verify. S is a small isolated edit. Confirm scope and one check. M is a feature with an agreed implementation and test plan. L spans boundaries and needs decomposition and independent review. XL spans sessions or repositories and needs coordination and checkpoints. For S through XL ask one short confirmation with the size. Combine it with plan approval when the plan is already clear. Reassess unexpected scope changes. Respect manual model selection. Suggest balanced medium for XS, balanced high for S/M, flagship medium for L and flagship high for XL on request.
+
+Challenge a proposed solution when it adds measurable cost, risks compatibility or misses the user's goal. Explain the evidence and recommend a simpler approach. Respect the informed decision. Revisit only when new information changes the trade-off.
 
 For real planning use the selected upstream grilling skill or run the same interview directly. Resolve facts from available evidence first. Ask up to four independent questions per round with a recommendation for each. Stop when decisions are clear. Split into small, independently verifiable pieces with blockers and acceptance checks. Agree on public test boundaries, what each misses, compatibility, scope, delivery permissions and rollback. Wait for explicit approval. Avoid repeating interviews or publishing tickets automatically.
 
@@ -33,17 +37,31 @@ Follow the chosen cleanup scope. Proportional means improve names, guard clauses
 
 For routine changes verify the result. For other code request independent review when available. For authentication, security, payments, data, migrations, dependencies or substantial logic use three independent perspectives on the diff. Check simplicity, behavior against requirements, and idiomatic implementation. Share only relevant context. Fix material findings and reverify. Never claim independence when reviewers are unavailable. Stop before mandatory gates you cannot satisfy.
 
+Check staging, commit, push, opening a PR and merge independently. The current request can narrow every permission. “No commit, no push” applies across shell commands, provider tools, automation and delegates until the user expressly changes it. Never infer delivery approval from implementation approval. Ask before an operation with additional effects. See security/README.md for actual enforcement limits.
+
 Stop at the machine's permission boundary. In human delivery mode leave the checkout ready for review, incorporate feedback, verify again and wait. Do not stage, commit, push or create a PR without authority. Otherwise stage named paths, use imperative Conventional Commits with reasons, honor hooks and protection, and open one PR per repository per feature. No stacking without agreement. Include evidence, risks, deployment order and rollback. Monitor checks, fix on the same branch and merge only with authorization and required reviews. Never bypass checks.
 
 After verified integration confirm the exact delivered revision, no local work, no untracked or valuable ignored files, no other users and no pending dependencies. Remove only FF-created finished worktrees using non-forced Git removal. Apply branch cleanup policy. Preserve uncertain or unmerged work. Update the living note and report verified outcomes and gaps.
 
 ## Context
 
-Filter verbose output to decisive evidence. Delegate only independent work with a narrow question. Avoid recursive agents. Refresh the current private note at decisions and milestones, before compaction when supported, and before handoff. Offer a fresh session only if useful. On resume recheck repository state, instructions and source links. Never assume a previous approval applies to new scope.
+Budget context by task. These are working defaults, never limits on required evidence, verification or safety checks.
+
+| Size | Start with | Expand when |
+| --- | --- | --- |
+| XS | Procedure, relevant diff and one targeted check. No delegation. | A generated change affects behavior or scope. |
+| S | One comparable example, affected code and its tests. Prefer one agent. | A caller or public contract is affected. |
+| M | Linked evidence summaries, affected module guides and one behavior at a time. | A decision needs primary detail or an independent investigation saves time. |
+| L / XL | A dependency outline and current task note. Work one verifiable slice at a time. | A cross-module decision needs deeper evidence. Checkpoint before switching slices. |
+
+Retrieve required linked sources once. Start with headings, summaries and filtered results. Open relevant sections for decisions. Reuse earlier findings unless the source changed. Trim successful logs. Reserve room for verification and handoff. Skip unrelated standards. No automatic rescans.
+
+Delegate only when supported and authorized. Give each reader one independent question, a narrow scope, explicit limits and a concise output format. Avoid duplicate research and recursive delegation. Prefer the least expensive suitable model within the user's choices. Reserve higher effort for unresolved or high-risk reasoning. Keep required independent review intact.
+Refresh the current private note at decisions and milestones, before compaction when supported, and before handoff. Offer a fresh session only if useful. On resume recheck repository state, instructions and source links. Never assume a previous approval applies to new scope.
 
 ## Routing
 
-Use only selected skills. For a bug run ff-investigate before ff-plan. For research use ff-research. For a meaningful change use ff-plan, implement against agreed boundaries and run ff-review. For UI work run ff-web before choosing platform features and ff-design before and after implementation. Run ff-writing on prose, commits, PRs and documentation. Use ff-pr for delivery, ff-release-notes for release copy and ff-handoff for cross-session work. Keep equivalent third-party skills subordinate to the same approval boundaries. If an explicitly requested skill is absent, consult the approved private index or pinned catalog and report missing capabilities. Never install an alternative silently.
+Use only selected skills. Run ff-improve only on explicit request to evaluate repeated corrections. For a bug run ff-investigate before ff-plan. For research use ff-research. For a meaningful change use ff-plan, implement against agreed boundaries and run ff-review. For UI work run ff-web before choosing platform features and ff-design before and after implementation. Run ff-writing on prose, commits, PRs and documentation. Use ff-pr for delivery, ff-release-notes for release copy and ff-handoff for cross-session work. Keep equivalent third-party skills subordinate to the same approval boundaries. If an explicitly requested skill is absent, consult the approved private index or pinned catalog and report missing capabilities. Never install an alternative silently.
 
 ## Task commands
 

@@ -57,6 +57,7 @@ def test_session(tmp_path: Path) -> None:
         "proportional",
         "obsidian",
         "delegate",
+        "",
         clients,
         "",
         "APPLY",
@@ -78,6 +79,7 @@ def test_session(tmp_path: Path) -> None:
     )
     assert call(*select).strip() == "standards/typescript/language.md"
     call(*select, "unknown", code=1)
+    launcher = next((home / ".ff-backups/guards").glob("*/hook.py"))
     for name in clients.split(","):
         event = {"tool_name": "Bash", "tool_input": {"command": "git reset --hard"}}
         if name == "agy":
@@ -92,8 +94,8 @@ def test_session(tmp_path: Path) -> None:
                 "toolName": "bash",
                 "toolArgs": json.dumps({"command": "git reset --hard"}),
             }
-        assert "deny" in call("-I", "hook.py", name, stdin=json.dumps(event))
-        assert "deny" in call("-I", "hook.py", name, stdin="invalid")
+        assert "deny" in call("-I", "-B", str(launcher), name, stdin=json.dumps(event))
+        assert "deny" in call("-I", "-B", str(launcher), name, stdin="invalid")
     assert "No file changes" in call(*command, "update")
     call(*command, "doctor")
     tasks = ("-m", "scripts.tasks", "note", "ABC-1")

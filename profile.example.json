@@ -24,6 +24,7 @@
     "ff-setup",
     "ff-help",
     "ff-personalize",
+    "ff-improve",
     "ff-discover",
     "ff-memory",
     "ff-audit",
@@ -46,12 +47,14 @@
     "git.commit": "ask",
     "git.push": "ask",
     "production": "block",
-    "secrets": "block"
+    "secrets": "block",
+    "git.add": "allow"
   },
   "hooks": [],
   "upstream": [],
   "browser": "none",
   "repo_worktrees": {},
   "mcp_bindings": {},
-  "enforce_style": false
+  "enforce_style": false,
+  "mandatory_blocks": []
 }

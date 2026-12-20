@@ -238,6 +238,7 @@ def note(
     fields: dict[str, Any],
     expected: str,
     apply: bool,
+    ask: Callable[[str], str] | None = None,
 ) -> str:
     validate(data)
     dest = note_path(data, index, key)
@@ -255,14 +256,26 @@ def note(
         return digest(old)
     if digest(old) != expected:
         raise ValueError("Note changed. Reconcile before saving")
-    if (
-        decision(policy, "obsidian.create" if old is None else "obsidian.write")
-        != "allow"
-    ):
-        raise ValueError("Explicit note permission required")
+    op = "obsidian.create" if old is None else "obsidian.write"
+    level = decision(policy, op)
+    if level == "block":
+        raise ValueError("Note change blocked")
     text = render_note(key, fields)
+    if level == "ask":
+        prompt = f"Review {op} in vault {index}, Tasks/{key}.md at {expected}. Full replacement follows.\n{text}\nType APPLY for this change only: "
+        if ask is None or ask(prompt) != "APPLY":
+            raise ValueError("Approval declined")
+    if note(data, index, key, {}, "", False) != expected:
+        raise ValueError("Note changed during approval")
     write(dest, text)
     return digest(text)
+
+
+def confirm_note(prompt: str) -> str:
+    with Path("/dev/tty").open("w") as screen:
+        screen.write(prompt)
+    with Path("/dev/tty").open() as keyboard:
+        return keyboard.readline().strip()
 
 
 def main() -> None:
@@ -305,6 +318,7 @@ def main() -> None:
                 json.load(sys.stdin) if args.apply_version else {},
                 args.apply_version or "",
                 bool(args.apply_version),
+                confirm_note,
             )
         )
     finally:

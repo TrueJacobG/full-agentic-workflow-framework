@@ -304,3 +304,79 @@ def test_dispatch_and_mcp_binding() -> None:
     assert evaluate("claude", {"tool_name": tool}, data)
     data["mcp_bindings"] = {tool: "docs"}
     assert not evaluate("claude", {"tool_name": tool}, data)
+
+
+@pytest.mark.parametrize(
+    "cmd",
+    [
+        "git add file",
+        "git mv a b",
+        "git rm a",
+        "git commit -am edit",
+        "git merge feature",
+        "git cherry-pick topic",
+        "git rebase main",
+        "gh pr create",
+        "gh pr merge",
+        "gh pr merge --auto",
+    ],
+)
+def test_delivery_limits(cmd: str) -> None:
+    data = json.loads(Path("profile.example.json").read_text())
+    data["permissions"].update(
+        {
+            "git.add": "block",
+            "git.commit": "block",
+            "git.push": "block",
+            "github.create": "allow",
+            "github.merge": "block",
+        }
+    )
+    assert "deny" in json.dumps(
+        evaluate("claude", {"tool_input": {"command": cmd}}, data)
+    )
+
+
+def test_remote_push_block() -> None:
+    p = json.loads(Path("profile.example.json").read_text())
+    p.update(
+        packs=["github"], permissions={"git.push": "block", "github.push": "allow"}
+    )
+    assert "deny" in json.dumps(
+        evaluate("claude", {"tool_name": "mcp__ff-github__push"}, p)
+    )
+
+
+def test_staging_independent_of_commit(tmp_path: Path) -> None:
+    import subprocess
+
+    subprocess.run(["git", "init", "-q", "-b", "topic", str(tmp_path)], check=True)
+    data = json.loads(Path("profile.example.json").read_text())
+    data["permissions"].update(
+        {
+            "git.add": "block",
+            "git.commit": "allow",
+            "git.push": "block",
+            "github.create": "allow",
+        }
+    )
+
+    def blocked(command: str) -> bool:
+        return bool(
+            evaluate(
+                "claude",
+                {"cwd": str(tmp_path), "tool_input": {"command": command}},
+                data,
+            )
+        )
+
+    assert not blocked("git commit -m approved")
+    assert blocked("git commit -m message file")
+    assert blocked("git commit --include file")
+    assert blocked("git commit --patch")
+    assert blocked("git restore --staged file")
+    assert blocked("git checkout HEAD -- file")
+    assert blocked("git stash apply --index")
+    assert blocked("git restore -SW file")
+    assert not blocked("gh pr create --head topic")
+    assert blocked("gh pr create --title --head")
