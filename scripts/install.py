@@ -19,6 +19,7 @@ SKILLS = {
         "setup",
         "update",
         "personalize",
+        "improve",
         "discover",
         "memory",
         "audit",

@@ -137,6 +137,18 @@ def run(
             )
         )
         return 0
+    if action == "freeze":
+        validate(approved(home))
+        key = revision(repo)
+        print("Manual guard candidate", key)
+        if (
+            commit
+            and ask("Type APPLY to save this snapshot without registering hooks: ")
+            == "APPLY"
+        ):
+            freeze(repo, home, key)
+            print(verified(home, key) / "hook.py")
+        return 0
     if action == "configure":
         if (
             local.resolve() != local
@@ -322,6 +334,7 @@ def main() -> int:
             "verify",
             "uninstall",
             "rollback",
+            "freeze",
         ],
     )
     parser.add_argument("--apply", action="store_true")

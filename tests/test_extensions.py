@@ -158,3 +158,23 @@ def test_frozen_guard(tmp_path: Path) -> None:
     frozen.write_text("changed")
     with pytest.raises(ValueError):
         run(root, home, "doctor", False)
+
+
+def test_manual_snapshot(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    from scripts.install import apply, plan
+
+    home = tmp_path / "home"
+    home.mkdir()
+    data = json.loads(Path("profile.example.json").read_text())
+    data.update(agents=["claude"])
+    apply(
+        home,
+        plan(home, {home / ".claude/CLAUDE.md": "test"}, "integrate"),
+        profile=data,
+    )
+    run(Path.cwd(), home, "freeze", False)
+    assert not (home / ".ff-backups/guards").exists()
+    run(Path.cwd(), home, "freeze", True, lambda q: "APPLY")
+    frozen = next((home / ".ff-backups/guards").glob("*/hook.py"))
+    assert str(frozen) in capsys.readouterr().out
+    assert not (home / ".claude/settings.json").exists()
