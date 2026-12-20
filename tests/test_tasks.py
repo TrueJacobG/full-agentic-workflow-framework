@@ -197,3 +197,39 @@ def test_unapproved_note_read(tmp_path: Path) -> None:
     del data["permissions"]["obsidian.read"]
     with pytest.raises(ValueError):
         note(data, 0, "topic", {}, "", False)
+
+
+def test_one_note_approval(tmp_path: Path) -> None:
+    data = settings(tmp_path)
+    (tmp_path / "notes").mkdir()
+    data["permissions"].update({"obsidian.create": "ask", "obsidian.write": "ask"})
+    fields = {"objective": "Plan a migration"}
+    dest = tmp_path / "notes/Tasks/KEY-9.md"
+
+    def accept(prompt: str) -> str:
+        assert "KEY-9" in prompt and "Plan a migration" in prompt
+        return "APPLY"
+
+    with pytest.raises(ValueError):
+        note(data, 0, "KEY-9", fields, "absent", True, lambda q: "no")
+    assert not dest.exists()
+    version = note(data, 0, "KEY-9", fields, "absent", True, accept)
+
+    def race(prompt: str) -> str:
+        dest.write_text("human")
+        return "APPLY"
+
+    with pytest.raises(ValueError):
+        note(data, 0, "KEY-9", fields, version, True, race)
+    assert dest.read_text() == "human"
+    data["permissions"]["obsidian.create"] = "block"
+    with pytest.raises(ValueError):
+        note(
+            data,
+            0,
+            "KEY-10",
+            fields,
+            "absent",
+            True,
+            lambda q: pytest.fail("block cannot prompt"),
+        )
