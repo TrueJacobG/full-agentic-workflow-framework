@@ -49,13 +49,17 @@ def test_cli_detect(
 
 
 def test_interrupt_stops_cleanly(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     from scripts.cli import main
 
     def interrupted(*_: object) -> int:
         raise KeyboardInterrupt
 
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setattr("os.umask", lambda _: 0)
     monkeypatch.setattr("sys.argv", ["ff", "verify"])
     monkeypatch.setattr("scripts.cli.run", interrupted)
     assert main() == 130
