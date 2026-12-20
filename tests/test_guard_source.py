@@ -10,6 +10,21 @@ from scripts.source import find_violations
 EXAMPLE = Path(__file__).resolve().parent.parent / "profile.example.json"
 
 REJECTED = {
+    "assertion-to-string-literal": ('const mode = x as "dark";', ["as"]),
+    "assertion-to-template": ("const mode = x as `a`;", ["as"]),
+    "assertion-after-import-on-same-line": (
+        "import { a } from 'x'; const z = q as Foo;",
+        ["as"],
+    ),
+    "assertion-after-dynamic-import": (
+        "import('x').then((m) => m.default as Foo);",
+        ["as"],
+    ),
+    "assertion-after-multiline-import-list": (
+        "import {\n  a,\n} from 'x'; const z = q as Foo;",
+        ["as"],
+    ),
+    "comment-after-carriage-return": ("// TODO: x\rconst a = b as C;", ["as"]),
     "leading-comment": ("// explain this\nconst value = 1;", ["comment"]),
     "trailing-comment": ("const value = 'x'; // why", ["comment"]),
     "enum-export": ("export enum Role { A }", ["enum"]),
@@ -86,6 +101,16 @@ REJECTED = {
     "ts-nocheck-block": ("/* @ts-nocheck */", ["directive"]),
 }
 ACCEPTED = {
+    "negated-regex-after-return": (
+        "function f(s) { return !/^https?:\\/\\//.test(s); }",
+        [],
+    ),
+    "negated-regex-with-quote": ("function f(s) { if (a) return !/'/.test(s); }", []),
+    "mapped-type-key-remap": ("type M = { [K in keyof T as `g${K}`]: 1 };", []),
+    "method-named-as": ("class A { as() {} }", []),
+    "todo-mentioning-directive": ("// TODO: drop the eslint-disable above", []),
+    "string-line-continuation-crlf": ('const s = "x\\\r\ny";', []),
+    "non-ascii-identifier": ("const asé = 3;", []),
     "string-with-as": ('const message = "as a reviewer";', []),
     "regex-with-as": ("const regex = /as User/;", []),
     "template-with-as": ("const value = `first line\nas a reviewer\n`; ", []),
@@ -110,6 +135,12 @@ ACCEPTED = {
     "regex-after-if": ("if (ok) /x/.test(input);", []),
 }
 ACCEPTED_JSX = {
+    "text-starting-with-paren": "const a = <h1>Title <small>(beta)</small></h1>;",
+    "nested-paren-text": "<div><span>(a)</span><span>(b)</span></div>",
+    "apostrophe-in-paren-text": "<Row><Cell>(it's)</Cell></Row>",
+    "prose-in-paren-text": "const a = <p>(treated as shown)</p>;",
+    "const-generic-arrow": "const f = <const T,>(v: T) => v;",
+    "generic-arrow-type-alias": "type F = <T>(x: T) => T;",
     "link-text": "const view = <a>https://example.com</a>;",
     "link-attribute": '<a href="https://example.com">site</a>',
     "prose-with-link": "<a>as a reviewer https://example.com</a>",
@@ -170,6 +201,46 @@ def test_given_markup_with_violation_when_scanned_as_jsx_then_named(
     text: str, kinds: list[str]
 ) -> None:
     assert find_violations(text, jsx=True) == kinds
+
+
+PARTIAL_JSX = {
+    "opening-tag-with-attribute": '<div className="b">',
+    "indented-opening-tag": '    <Button variant="primary" onClick={go}>\n',
+    "return-fragment-open": "return (\n  <>\n",
+    "conditional-modal-open": "{open && (\n  <Modal>\n",
+    "text-after-open-tag": "<Foo>text",
+    "open-expression": "<Foo>{x",
+    "open-tag-across-lines": "<div\n  className='x'\n",
+}
+
+
+@pytest.mark.parametrize("text", list(PARTIAL_JSX.values()), ids=list(PARTIAL_JSX))
+def test_given_fragment_cut_inside_element_when_edit_is_partial_then_allowed(
+    text: str,
+) -> None:
+    assert find_violations(text, jsx=True, partial=True) == []
+
+
+@pytest.mark.parametrize("text", list(PARTIAL_JSX.values()), ids=list(PARTIAL_JSX))
+def test_given_fragment_cut_inside_element_when_file_is_whole_then_unparsed(
+    text: str,
+) -> None:
+    assert find_violations(text, jsx=True) == ["unparsed"]
+
+
+def test_given_partial_fragment_when_text_after_open_tag_has_assertion_then_found() -> (
+    None
+):
+    text = "<Foo>x as Bar"
+    assert find_violations(text, jsx=True, partial=True) == ["as"]
+
+
+def test_given_partial_fragment_when_string_is_unterminated_then_unparsed() -> None:
+    assert find_violations("<Foo bar='x", jsx=True, partial=True) == ["unparsed"]
+
+
+def test_given_trailing_comment_on_first_line_when_file_is_new_then_denied() -> None:
+    assert find_violations("const a = 1; // trailing", is_new=True) == ["comment"]
 
 
 def test_given_markup_text_when_scanned_as_plain_code_then_assertion_found() -> None:
@@ -236,6 +307,32 @@ ASSERTION = "const value = input as Role;"
 def test_given_new_file_when_written_with_header_then_allowed(tmp_path: Path) -> None:
     args = {"file_path": "src/new.ts", "content": "// Header.\nexport const x = 1;"}
     assert verdict("Write", args, tmp_path) == "allow"
+
+
+def test_given_tsx_edit_when_fragment_opens_an_element_then_allowed(
+    tmp_path: Path,
+) -> None:
+    args = {"file_path": "src/a.tsx", "new_string": '<Button variant="primary">'}
+    assert verdict("Edit", args, tmp_path) == "allow"
+
+
+@pytest.mark.parametrize("tool", ["create", "create_file", "write_to_file"])
+def test_given_creating_tool_when_header_added_to_new_file_then_allowed(
+    tool: str, tmp_path: Path
+) -> None:
+    args = {"path": "src/new.ts", "file_text": "// Header.\nexport const x = 1;"}
+    assert verdict(tool, args, tmp_path) == "allow"
+
+
+def test_given_edit_with_empty_old_string_when_file_is_new_then_header_allowed(
+    tmp_path: Path,
+) -> None:
+    args = {
+        "file_path": "src/new.ts",
+        "old_string": "",
+        "new_string": "// Header.\nconst a = 1;",
+    }
+    assert verdict("Edit", args, tmp_path) == "allow"
 
 
 def test_given_existing_file_when_written_with_header_then_denied(

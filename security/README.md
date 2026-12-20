@@ -33,9 +33,9 @@ The style check is on by default. It scans the added text of JavaScript and Type
 - comments other than `TODO:`, tool directives such as `@ts-expect-error` and one header line of up to 120 characters in a new file
 - `enum`
 - `as` other than `as const`, outside import and export lists
-- strings, templates, comments or JSX elements it cannot close
+- strings, templates or comments it cannot close, and JSX elements it cannot close in a whole file
 
-It also denies `eslint-disable`, `@ts-ignore` and `@ts-nocheck` even though they are tool directives. It does not run a compiler, so a pattern it misreads can be denied or allowed wrongly. Set `enforce_style` to false in the local profile to turn the check off for repositories that do not accept these rules.
+An edit that replaces part of a file may stop inside an open JSX element. The check allows that, and scans the text after the open tag as code as well as markup. It also denies `eslint-disable`, `@ts-ignore` and `@ts-nocheck` even though they are tool directives. It does not run a compiler, so a pattern it misreads can be denied or allowed wrongly. Set `enforce_style` to false in the local profile to turn the check off for repositories that do not accept these rules.
 
 ## Verify work controls
 

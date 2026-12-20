@@ -15,32 +15,38 @@ ALLOWED_COMMENT = re.compile(
     r"\s*(?:/{2}\s*|/\*+\s*)(?:TODO:|eslint-|@ts-|prettier-ignore|istanbul|v8 ignore"
     r"|Stryker|shellcheck|/\s*<reference|@vitest-environment)"
 )
-BYPASS_DIRECTIVE = re.compile(r"eslint-disable|@ts-(?:ignore|nocheck)")
+BYPASS_DIRECTIVE = re.compile(
+    r"/(?:/+|\*+)\s*(?:eslint-disable|@ts-(?:ignore|nocheck))"
+)
 TYPE_ASSERTION = re.compile(
-    rf"(?<![\w$.])as{NAME_END}(?!{SPACE}*(?:const{NAME_END}|[=:,;)\]}}.?]))", re.ASCII
+    rf"(?<![\w$.])as{NAME_END}(?!{SPACE}*(?:const{NAME_END}|[=:,;)\]}}.?]))"
 )
 ENUM = re.compile(
     rf"(?:^|[;{{}}]){SPACE}*(?:(?:export|declare|default){SPACE}+)*"
-    rf"(?:const{SPACE}+)?enum{NAME_END}(?!{SPACE}*[=:,;)\]}}.?(])",
-    re.ASCII,
+    rf"(?:const{SPACE}+)?enum{NAME_END}(?!{SPACE}*[=:,;)\]}}.?(])"
 )
 IMPORT_LINE = re.compile(
-    rf"{SPACE}*(?:import{NAME_END}|export{SPACE}*(?:type{SPACE}+)?[{{*])", re.ASCII
+    rf"{SPACE}*(?:import{NAME_END}|export{SPACE}*(?:type{SPACE}+)?[{{*])"
+)
+ALIAS_STAR = re.compile(rf"\*{SPACE}*as{SPACE}+[\w$]+")
+ALIAS_LIST = re.compile(r"\{[^}]*\}")
+MAPPED_KEY = re.compile(r"\[[ \t]*[A-Za-z_$][\w$]*[ \t]+in[ \t][^\]]*\]")
+METHOD_AS = re.compile(
+    rf"(?:^|[{{,;}}]|\b(?:get|set|static|async)\b){SPACE}*as{SPACE}*\("
 )
 TAG = re.compile(r"<(/?)((?:[A-Za-z][\w.$:-]*)?)")
 CLOSING_TAG = re.compile(r"/(?:[A-Za-z][\w.$:-]*)?\s*>")
 GENERIC_TAG = re.compile(
-    rf"<{SPACE}*[A-Za-z_$][\w$]*{SPACE}*(?:,|extends{NAME_END})", re.ASCII
+    rf"<{SPACE}*(?:const{SPACE}+)?[A-Za-z_$][\w$]*{SPACE}*(?:,|extends{NAME_END})"
 )
+ARROW_PARAMS = re.compile(r"\((?:[^()]|\([^()]*\))*\)\s*(?::[^=()]*)?=>")
+LINE_END = re.compile("[\n\r\u2028\u2029]")
 REGEX_FLAGS = re.compile(r"[A-Za-z]*")
 REGEX_AFTER_WORD = re.compile(
     r"(?<![\w$.])(?:return|throw|case|delete|void|typeof|yield|await|else|do|in|of"
-    r"|instanceof)\Z",
-    re.ASCII,
+    r"|instanceof)\Z"
 )
-KEYWORD_PAREN = re.compile(
-    rf"(?<![\w$.])(?:if|while|for|with|switch|catch){SPACE}*\Z", re.ASCII
-)
+KEYWORD_PAREN = re.compile(rf"(?<![\w$.])(?:if|while|for|with|switch|catch){SPACE}*\Z")
 AFTER_VALUE_BANG = re.compile(rf"[A-Za-z0-9_$)\]]{SPACE}*!\Z")
 SPACES = re.compile(f"{SPACE}+")
 PARENS = re.compile(r"([()])")
@@ -54,6 +60,7 @@ TAIL_LIMIT = 64
 class Comment(NamedTuple):
     line: int
     text: str
+    leading: bool
 
 
 class Expression(NamedTuple):
@@ -113,12 +120,22 @@ def mask(text: str) -> str:
     return NON_NEWLINE.sub(" ", text)
 
 
+def mask_literal(text: str) -> str:
+    return text[0] + mask(text[1:])
+
+
+def is_value_bang(previous: str) -> bool:
+    if not AFTER_VALUE_BANG.search(previous):
+        return False
+    return not REGEX_AFTER_WORD.search(previous[:-1].rstrip(JS_SPACE))
+
+
 def can_start_regex(tail: Tail) -> bool:
     tail.settle()
     previous = tail.text.rstrip(JS_SPACE)
     if not previous:
         return True
-    if previous.endswith(("++", "--")) or AFTER_VALUE_BANG.search(previous):
+    if previous.endswith(("++", "--")) or is_value_bang(previous):
         return False
     if previous[-1] == ")":
         return tail.after_keyword_paren
@@ -150,6 +167,8 @@ class Scanner:
         return self.text[index] if 0 <= index < len(self.text) else ""
 
     def escape(self, index: int) -> tuple[str, int]:
+        if self.text.startswith("\r\n", index + 1):
+            return " \r\n", index + 3
         if index + 1 < len(self.text):
             return " " + blank(self.text[index + 1]), index + 2
         return " ", index + 1
@@ -161,21 +180,28 @@ class Scanner:
             if character == "\\":
                 index = self.escape(index)[1]
             elif character in "\r\n":
-                return Scanned(mask(self.text[start:index]), index, False)
+                return Scanned(mask_literal(self.text[start:index]), index, False)
             elif character == quote:
-                return Scanned(mask(self.text[start : index + 1]), index + 1, True)
+                text = self.text[start : index + 1]
+                return Scanned(mask_literal(text), index + 1, True)
             else:
                 index += 1
-        return Scanned(mask(self.text[start:index]), index, False)
+        return Scanned(mask_literal(self.text[start:index]), index, False)
 
     def comment(self, start: int) -> Scanned:
         line = self.char(start + 1) == "/"
-        end = self.text.find("\n" if line else "*/", start + 2)
-        index = len(self.text) if end < 0 else end if line else end + 2
+        if line:
+            found = LINE_END.search(self.text, start + 2)
+            index, closed = (found.start() if found else len(self.text)), True
+        else:
+            end = self.text.find("*/", start + 2)
+            index, closed = (len(self.text) if end < 0 else end + 2), end >= 0
+        before = self.text.rfind("\n", 0, start) + 1
+        leading = not self.text[before:start].strip(JS_SPACE)
         self.comments.append(
-            Comment(bisect_left(self.newlines, start), self.text[start:index])
+            Comment(bisect_left(self.newlines, start), self.text[start:index], leading)
         )
-        return Scanned(mask(self.text[start:index]), index, line or end >= 0)
+        return Scanned(mask(self.text[start:index]), index, closed)
 
     def regex(self, start: int) -> Scanned:
         index = start + 1
@@ -243,7 +269,7 @@ class Scanner:
         return Scanned("".join(parts), index, valid and depth == 0)
 
     def template(self, start: int) -> Scanned:
-        parts = [" "]
+        parts = ["`"]
         index, valid = start + 1, True
         while index < len(self.text):
             character = self.text[index]
@@ -289,7 +315,10 @@ class Scanner:
             jsx_text = self.in_jsx_text()
             if self.tag or not self.run(jsx_text):
                 self.step(self.text[self.index], jsx_text)
-        return self.valid and not (self.tag or self.elements or self.expressions)
+        return self.valid
+
+    def balanced(self) -> bool:
+        return not (self.tag or self.elements or self.expressions)
 
     def run(self, jsx_text: bool) -> bool:
         found = (JSX_RUN if jsx_text else CODE_RUN).match(self.text, self.index)
@@ -336,7 +365,7 @@ class Scanner:
     def close_tag(self, tag: Tag) -> bool:
         self_closing = tag.last == "/"
         generic = bool(GENERIC_TAG.match(self.text, tag.start))
-        call = self.char(self.index + 1) == "("
+        call = bool(ARROW_PARAMS.match(self.text, self.index + 1))
         self.emit(">")
         if tag.closing:
             if not self.elements or self.elements[-1] != tag.name:
@@ -411,7 +440,8 @@ class Scanner:
 
 def is_header(comment: Comment) -> bool:
     units = len(comment.text.strip().encode("utf-16-le", "surrogatepass")) // 2
-    return comment.line == 0 and "\n" not in comment.text and units <= HEADER_LIMIT
+    first = comment.line == 0 and comment.leading
+    return first and "\n" not in comment.text and units <= HEADER_LIMIT
 
 
 def module_header(comments: list[Comment], is_new: bool) -> Comment | None:
@@ -433,8 +463,15 @@ def comment_violations(
             continue
         if not ALLOWED_COMMENT.match(comment.text):
             yield "comment"
-        elif BYPASS_DIRECTIVE.search(comment.text):
+        elif BYPASS_DIRECTIVE.match(comment.text):
             yield "directive"
+
+
+def line_violations(line: str) -> Iterator[Violation]:
+    if ENUM.search(line):
+        yield "enum"
+    if TYPE_ASSERTION.search(METHOD_AS.sub(" ", MAPPED_KEY.sub(" ", line))):
+        yield "as"
 
 
 def code_violations(code: str, text: str) -> Iterator[Violation]:
@@ -443,24 +480,34 @@ def code_violations(code: str, text: str) -> Iterator[Violation]:
         if original.startswith("#!"):
             continue
         if listing:
-            listing = "}" not in line
-            continue
-        if IMPORT_LINE.match(line):
-            listing = "{" in line and "}" not in line
-            continue
-        if ENUM.search(line):
-            yield "enum"
-        if TYPE_ASSERTION.search(line):
-            yield "as"
+            if "}" not in line:
+                continue
+            listing, line = False, line.split("}", 1)[1]
+        elif IMPORT_LINE.match(line):
+            line = ALIAS_LIST.sub(" ", ALIAS_STAR.sub(" ", line))
+            listing = "{" in line
+            line = line.split("{", 1)[0]
+        yield from line_violations(line)
 
 
 def find_violations(
-    text: str, *, is_new: bool = False, jsx: bool = False
+    text: str, *, is_new: bool = False, jsx: bool = False, partial: bool = False
 ) -> list[Violation]:
     scanner = Scanner(text, jsx)
     valid = scanner.scan()
     header = module_header(scanner.comments, is_new)
-    found = list(comment_violations(scanner.comments, header))
-    if not valid:
-        found.append("unparsed")
-    return [*found, *code_violations(scanner.code, text)]
+    cut = valid and partial and not scanner.balanced()
+    unparsed: list[Violation] = (
+        [] if valid and (cut or scanner.balanced()) else ["unparsed"]
+    )
+    found = [
+        *comment_violations(scanner.comments, header),
+        *unparsed,
+        *code_violations(scanner.code, text),
+    ]
+    if not cut:
+        return found
+    return [
+        *found,
+        *(k for k in find_violations(text, is_new=is_new) if k not in found),
+    ]

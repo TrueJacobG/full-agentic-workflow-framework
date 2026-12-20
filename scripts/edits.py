@@ -11,7 +11,7 @@ PATCH_FILE = re.compile(r"\*\*\* (Add|Update|Delete) File: (.+)")
 PATCH_MOVE = re.compile(r"\*\*\* Move to: (.+)")
 CODE_FILE = re.compile(r"\.[cm]?[jt]sx?\Z", re.IGNORECASE)
 JSX_FILE = re.compile(r"\.(?:tsx|jsx|js)\Z", re.IGNORECASE)
-CREATING_TOOLS = {"write", "write_file"}
+CREATING_TOOLS = {"write", "write_file", "create", "create_file", "write_to_file"}
 PATH_KEYS = ("file_path", "filepath", "path", "targetfile")
 TEXT_KEYS = (
     "new_string",
@@ -93,7 +93,8 @@ def edits(tool: str, args: dict[str, Any], command: str) -> list[Edit]:
     if PATCH_HEADER in command:
         return patch_edits(command)
     path = entry_path(args, "")
-    kind: Kind = "write" if tool in CREATING_TOOLS else "update"
+    creating = tool in CREATING_TOOLS or args.get("old_string") == ""
+    kind: Kind = "write" if creating else "update"
     found = [Edit(path, entry_text(args), kind)] if path else []
     entries = args.get("edits")
     if not isinstance(entries, list):
@@ -116,5 +117,10 @@ def style_violation(edit: Edit, target: Path) -> bool:
         return False
     creates = edit.kind == "add" or (edit.kind == "write" and not resolved.exists())
     return bool(
-        find_violations(edit.content, is_new=creates, jsx=bool(JSX_FILE.search(name)))
+        find_violations(
+            edit.content,
+            is_new=creates,
+            jsx=bool(JSX_FILE.search(name)),
+            partial=edit.kind == "update",
+        )
     )
