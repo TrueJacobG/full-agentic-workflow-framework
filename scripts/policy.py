@@ -1,4 +1,5 @@
 import re
+from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
@@ -14,63 +15,93 @@ AGENTS = {
     "copilot": ".copilot/copilot-instructions.md",
     "agy": ".gemini/GEMINI.md",
 }
-SECRET_DIRS = {
+HOME_SECRETS = (
     ".ssh",
     ".aws",
+    ".config/gcloud",
+    ".config/neon",
+    ".config/gh",
     ".wrangler",
     ".expo",
     ".gnupg",
-    "keychains",
-    ".git",
     ".kube",
-    ".docker",
-    ".config",
-    ".claude",
-    ".codex",
-    ".gemini",
-    ".copilot",
-    ".agents",
     ".ff-backups",
-}
-SECRET_FILES = {
-    "credentials",
-    "auth.json",
+    "Library/Keychains",
+    ".docker/config.json",
     ".npmrc",
-    ".netrc",
-    ".pypirc",
-    "id_rsa",
-    "id_ed25519",
-    ".git-credentials",
-    "oauth_creds.json",
-    ".envrc",
-}
+    ".claude/.credentials.json",
+    ".codex/auth.json",
+    ".gemini/oauth_creds.json",
+)
+CREDENTIAL_FILES = {".git-credentials", ".netrc", ".pypirc", ".envrc"}
+CREDENTIAL_NAME = re.compile(
+    r"^id_(?:rsa|ed25519|ecdsa|dsa)|serviceaccount|^secrets\.[^/]+$"
+    r"|\.(?:pem|key|crt|cer|der|p12|pfx|p7b|p7c|jks|keystore)$"
+)
+SETUP_FILES = (
+    *AGENTS.values(),
+    *HOOKS.values(),
+    ".codex/config.toml",
+    ".gemini/AGENTS.md",
+    ".gemini/config/config.json",
+    ".gemini/config/skills.json",
+    ".copilot/hooks",
+)
+
+
+def within(path: Path, roots: list[Path]) -> bool:
+    return any(path == root or path.is_relative_to(root) for root in roots)
+
+
+def home_roots(home: Path, entries: tuple[str, ...]) -> list[Path]:
+    return [base / entry for base in {home, home.resolve()} for entry in entries]
+
+
+def in_private(path: Path, private: list[Path]) -> bool:
+    text = str(path).casefold()
+    return any(
+        path.is_relative_to(d)
+        or text.startswith(str(d).casefold() + "/")
+        or text == str(d).casefold()
+        for d in private
+    )
+
+
+def in_git_hooks(path: Path) -> bool:
+    parts = [s.casefold() for s in path.parts]
+    return any(a == ".git" and b == "hooks" for a, b in pairwise(parts))
+
+
+def credential_name(path: Path, exceptions: list[Path]) -> bool:
+    name = path.name.casefold()
+    if name in CREDENTIAL_FILES or CREDENTIAL_NAME.search(name):
+        return True
+    return (
+        name.startswith(".env")
+        and name != ".env.example"
+        and (not name.startswith(".env.") or path not in exceptions)
+    )
 
 
 def protected(
-    path: Path, private: list[Path], exceptions: list[Path] | None = None
+    path: Path,
+    private: list[Path],
+    exceptions: list[Path] | None = None,
+    home: Path | None = None,
 ) -> bool:
-    for p in (path.absolute(), path.resolve()):
-        parts = {s.casefold() for s in p.parts}
-        name = p.name.casefold()
-        if parts & SECRET_DIRS or any(
-            p.is_relative_to(d)
-            or str(p).casefold().startswith(str(d).casefold() + "/")
-            or str(p).casefold() == str(d).casefold()
-            for d in private
-        ):
-            return True
-        if name in SECRET_FILES or re.search(
-            r"(credential|secret|service[-_]?account|token|\.(pem|key|crt|cer|der|p12|pfx|jks|keystore)$)",
-            name,
-        ):
-            return True
-        if (
-            name.startswith(".env")
-            and name != ".env.example"
-            and (not name.startswith(".env.") or p not in (exceptions or []))
-        ):
-            return True
-    return False
+    secrets = home_roots(home or Path.home(), HOME_SECRETS)
+    return any(
+        in_private(p, private)
+        or within(p, secrets)
+        or in_git_hooks(p)
+        or credential_name(p, exceptions or [])
+        for p in (path.absolute(), path.resolve())
+    )
+
+
+def setup_file(path: Path, home: Path | None = None) -> bool:
+    roots = home_roots(home or Path.home(), SETUP_FILES)
+    return any(within(p, roots) for p in (path.absolute(), path.resolve()))
 
 
 def decision(policy: dict[str, str], action: str) -> str:

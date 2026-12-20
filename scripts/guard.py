@@ -1,16 +1,30 @@
 import json
+import os
 import re
 import shlex
 import subprocess
 import sys
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from .commands import shell_rule
+from .commands import shell_rule, tokenize
 from .install import approved
-from .policy import AGENTS, decision, protected, validate
+from .policy import AGENTS, decision, protected, setup_file, validate
+from .project import project_ask
 
 REASON = "FF denied this action. Check the local policy and client controls."
+READ_TOOLS = {
+    "read",
+    "read_file",
+    "view_file",
+    "grep",
+    "grep_search",
+    "glob",
+    "ls",
+    "list_dir",
+    "find_by_name",
+}
 
 
 def deny(agent: str, ask: bool = False) -> dict[str, Any]:
@@ -26,6 +40,13 @@ def deny(agent: str, ask: bool = False) -> dict[str, Any]:
     if agent == "copilot":
         return output
     return {"hookSpecificOutput": {"hookEventName": "PreToolUse", **output}}
+
+
+def expand(token: str, base: Path, home: Path) -> Path:
+    for prefix in ("~", "$HOME", "${HOME}"):
+        if token == prefix or token.startswith(prefix + "/"):
+            return base / (str(home) + token[len(prefix) :])
+    return base / token
 
 
 def file_paths(value: Any, name: str = "") -> list[str]:
@@ -109,10 +130,14 @@ def edits(args: dict[str, Any], command: str) -> list[tuple[str, str]]:
 
 
 def evaluate(
-    agent: str, event: dict[str, Any], profile: dict[str, Any]
+    agent: str,
+    event: dict[str, Any],
+    profile: dict[str, Any],
+    home: Path | None = None,
+    env: Mapping[str, str] | None = None,
 ) -> dict[str, Any]:
     try:
-        return inspect_event(agent, event, profile)
+        return inspect_event(agent, event, profile, home, env)
     except (
         ValueError,
         TypeError,
@@ -125,7 +150,11 @@ def evaluate(
 
 
 def inspect_event(
-    agent: str, event: dict[str, Any], profile: dict[str, Any]
+    agent: str,
+    event: dict[str, Any],
+    profile: dict[str, Any],
+    home: Path | None = None,
+    env: Mapping[str, str] | None = None,
 ) -> dict[str, Any]:
     validate(profile)
     if not isinstance(event, dict) or not event:
@@ -150,6 +179,8 @@ def inspect_event(
             return deny(agent)
         if provider == "ask":
             level = "ask"
+    home = home or Path.home()
+    environment = os.environ if env is None else env
     base = Path(event.get("cwd", str(Path.cwd())))
     private = [Path(p).expanduser().resolve() for p in profile["private"]]
     exceptions = [Path(p).expanduser() for p in profile["exceptions"]]
@@ -160,26 +191,34 @@ def inspect_event(
         and k
         in {"cmd", "command", "commandline", "command_line", "script", "patch", "input"}
     )
+    if tool == "apply_patch" and not command.startswith("*** Begin Patch"):
+        return deny(agent)
+    writes = tool not in READ_TOOLS
     for path, content in edits(args, command):
-        if protected(base / Path(path).expanduser(), private, exceptions):
+        target = expand(path, base, home)
+        if protected(target, private, exceptions, home):
             return deny(agent)
-        if profile.get("enforce_style") and source_violation(path, content):
+        if writes and setup_file(target, home):
             return deny(agent)
+        if writes and profile.get("enforce_style") and source_violation(path, content):
+            return deny(agent)
+        if writes and project_ask(target):
+            level = "ask"
     if not command.startswith("*** Begin Patch"):
-        shell = shell_rule(command, base, policy)
+        shell = shell_rule(command, base, policy, environment)
         if shell == "block":
             return deny(agent)
         if shell == "ask":
             level = shell
-        for token in shlex.split(command.replace("=", " ")):
-            candidate = (
-                base
-                / Path(token.replace("$HOME/", str(Path.home()) + "/")).expanduser()
-            )
-            if protected(candidate, private, exceptions):
-                return deny(agent)
+        for part in tokenize(command):
+            for token in part:
+                for piece in token.split("="):
+                    if piece and protected(
+                        expand(piece, base, home), private, exceptions, home
+                    ):
+                        return deny(agent)
     for value in file_paths(args):
-        if protected(base / Path(value).expanduser(), private, exceptions):
+        if protected(expand(value, base, home), private, exceptions, home):
             return deny(agent)
     return deny(agent, True) if level == "ask" else {}
 

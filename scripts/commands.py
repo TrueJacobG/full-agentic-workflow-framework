@@ -2,9 +2,79 @@ import os
 import re
 import shlex
 import subprocess
+from collections.abc import Mapping
+from dataclasses import dataclass
 from pathlib import Path
 
 from .policy import decision
+
+READ_ONLY = re.compile(
+    r"\s*(?:grep|rg|git\s+(?:grep|log|diff|show)|cat|head|tail|less)\b"
+)
+LINT_DIRECTIVE = re.compile(r"eslint-disable|@ts-(?:ignore|nocheck|expect-error)")
+HOOKS_OVERRIDE = re.compile(
+    r"GIT_CONFIG_KEY_\d+=core\.hookspath|GIT_CONFIG_PARAMETERS=.*core\.hookspath",
+    re.IGNORECASE,
+)
+REPOSITORY_OVERRIDE = re.compile(r"\bGIT_(?:DIR|WORK_TREE|CONFIG\w*)\s*=")
+CONFIG_MUTATIONS = {"set", "unset", "--add", "--replace-all", "--unset", "--unset-all"}
+READ_ONLY_GIT = {
+    "ls-remote",
+    "reflog",
+    "for-each-ref",
+    "ls-tree",
+    "archive",
+    "format-patch",
+}
+
+
+@dataclass(frozen=True)
+class Shell:
+    text: str
+    cwd: Path
+    policy: dict[str, str]
+    compound: bool
+    env: Mapping[str, str]
+
+
+def tokenize(text: str) -> list[list[str]]:
+    lex = shlex.shlex(text.replace("\n", ";"), posix=True, punctuation_chars=";&|()")
+    lex.whitespace_split = True
+    try:
+        words = list(lex)
+    except ValueError:
+        stripped = re.sub(r"[\"'`]", "", text)
+        parts = (p.split() for p in re.split(r"[;&|()\n]+", stripped))
+        return [part for part in parts if part]
+    parts_list: list[list[str]] = [[]]
+    for token in words:
+        if re.fullmatch("[;&|()]+", token):
+            parts_list.append([])
+        else:
+            parts_list[-1].append(token)
+    return parts_list
+
+
+def hooks_in_environment(env: Mapping[str, str]) -> bool:
+    keyed = any(
+        re.fullmatch(r"GIT_CONFIG_KEY_\d+", k) and v.lower() == "core.hookspath"
+        for k, v in env.items()
+    )
+    return keyed or "core.hookspath" in env.get("GIT_CONFIG_PARAMETERS", "").lower()
+
+
+def repository_in_environment(env: Mapping[str, str]) -> bool:
+    return "GIT_DIR" in env or "GIT_WORK_TREE" in env
+
+
+def changes_hooks_path(args: list[str]) -> bool:
+    lowered = [a.lower() for a in args]
+    if "core.hookspath" not in lowered:
+        return False
+    after = args[lowered.index("core.hookspath") + 1 :]
+    return bool(CONFIG_MUTATIONS & set(lowered)) or any(
+        not a.startswith("-") for a in after
+    )
 
 
 def configured(policy: dict[str, str], key: str, default: str = "allow") -> str:
@@ -65,7 +135,10 @@ def safe_branch(root: Path, op: str, args: list[str]) -> bool:
     }
 
 
-def git_rule(args: list[str], cwd: Path, policy: dict[str, str], compound: bool) -> str:
+def git_rule(args: list[str], shell: Shell) -> str:
+    cwd, policy = shell.cwd, shell.policy
+    if hooks_in_environment(shell.env):
+        return "block"
     while args and args[0].startswith("-"):
         if args[0] == "-C" and len(args) > 1:
             cwd = cwd / args[1]
@@ -78,11 +151,17 @@ def git_rule(args: list[str], cwd: Path, policy: dict[str, str], compound: bool)
         return "allow"
     op, *flags = args
     if op in {"commit", "push"} and (
-        compound
+        shell.compound
         or "--no-verify" in flags
         or "-n" in flags
+        or REPOSITORY_OVERRIDE.search(shell.text)
+        or repository_in_environment(shell.env)
         or not safe_branch(cwd, op, flags)
     ):
+        return "block"
+    if op == "config" and changes_hooks_path(flags):
+        return "block"
+    if op == "submodule" and flags[:1] != ["status"]:
         return "block"
     if op in {"tag", "clean"} or (op == "reset" and "--hard" in flags):
         return "block"
@@ -99,6 +178,8 @@ def git_rule(args: list[str], cwd: Path, policy: dict[str, str], compound: bool)
     if op == "worktree" and {"--force", "-f"}.intersection(flags):
         return "block"
     if op not in [
+        *READ_ONLY_GIT,
+        "submodule",
         "status",
         "diff",
         "show",
@@ -142,12 +223,13 @@ def git_rule(args: list[str], cwd: Path, policy: dict[str, str], compound: bool)
     return configured(policy, "git." + op)
 
 
-def action(tokens: list[str], cwd: Path, policy: dict[str, str], compound: bool) -> str:
+def action(tokens: list[str], shell: Shell) -> str:
+    policy = shell.policy
     for i, word in enumerate(tokens):
         name = Path(word).name
         args = tokens[i + 1 :]
         if name == "git":
-            return git_rule(args, cwd, policy, compound)
+            return git_rule(args, shell)
         if name in {"docker", "docker-compose"}:
             if "down" in args and any(
                 x == "--volumes" or re.fullmatch("-[a-z]*v[a-z]*", x) for x in args
@@ -255,27 +337,22 @@ def action(tokens: list[str], cwd: Path, policy: dict[str, str], compound: bool)
     return "allow"
 
 
-def shell_rule(text: str, cwd: Path, policy: dict[str, str]) -> str:
-    if re.search(
-        r"GIT_(?:DIR|WORK_TREE|CONFIG\w*)=|--no-verify|eslint-disable|@ts-(?:ignore|nocheck)",
-        text,
-    ):
+def shell_rule(
+    text: str, cwd: Path, policy: dict[str, str], env: Mapping[str, str]
+) -> str:
+    if re.search(r"--no-verify|\bHUSKY=0\b", text) or HOOKS_OVERRIDE.search(text):
         return "block"
-    lex = shlex.shlex(text.replace("\n", ";"), posix=True, punctuation_chars=";&|()")
-    lex.whitespace_split = True
-    parts: list[list[str]] = [[]]
-    for token in lex:
-        if re.fullmatch("[;&|()]+", token):
-            parts.append([])
-        else:
-            parts[-1].append(token)
+    if LINT_DIRECTIVE.search(text) and not READ_ONLY.match(text):
+        return "block"
+    parts = tokenize(text)
+    shell = Shell(text, cwd, policy, len(parts) > 1, env)
     verdict = "allow"
     for part in parts:
         if any(Path(w).name in {"sh", "zsh", "bash", "dash"} for w in part) and any(
-            x.startswith("-") and "c" in x for x in part
+            re.fullmatch(r"-[a-zA-Z]*c[a-zA-Z]*", x) for x in part
         ):
             return "block"
-        result = action(part, cwd, policy, len(parts) > 1)
+        result = action(part, shell)
         if result == "block":
             return result
         if result == "ask":
