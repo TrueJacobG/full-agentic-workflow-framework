@@ -24,7 +24,7 @@ from .install import (
     state,
     write,
 )
-from .policy import AGENTS, protected, validate
+from .policy import AGENTS, GUARD_SCHEMA, OPT_IN, protected, validate
 from .readiness import readiness
 from .runtime import freeze, revision, verified
 from .setup import check_choices, configure, connections
@@ -111,6 +111,8 @@ def conflicts(
             "upstream",
             "mcp_bindings",
             "enforce_style",
+            "repositories",
+            "repo_worktrees",
             "environment",
         ):
             if previous.get(key) != data.get(key):
@@ -174,7 +176,24 @@ def run(
         data = approved(home)
         validate(data)
         guard = saved.get("previous_guard", "")
-        verified(home, guard)
+        previous_policy = (
+            (verified(home, guard) / "scripts/policy.py").read_text().splitlines()
+        )
+        if f"GUARD_SCHEMA = {GUARD_SCHEMA}" not in previous_policy and (
+            (
+                set(OPT_IN).intersection(data.get("mandatory_blocks", []))
+                and 'OPT_IN = ("git.chain", "git.stage_all")' not in previous_policy
+            )
+            or "repositories" in data
+            or data["vaults"]
+            or any(
+                k.partition(".")[0] == "knowledge" or k.endswith(".unknown")
+                for k in data["permissions"]
+            )
+        ):
+            raise ValueError(
+                "Previous guard incompatible with current policy. Keep the active guard."
+            )
         restore(home)
         changes = plan(
             home, registrations(repo, home, data["hooks"], guard), data["mode"]
@@ -353,7 +372,7 @@ def main() -> int:
             return run(repo, Path.home().resolve(), args.action, args.apply)
         finally:
             os.close(lock)
-    except (OSError, ValueError, RuntimeError, EOFError) as error:
+    except (OSError, ValueError, TypeError, RuntimeError, EOFError) as error:
         print(
             "Stopped:",
             type(error).__name__,

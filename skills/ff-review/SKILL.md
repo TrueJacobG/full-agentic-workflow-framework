@@ -10,3 +10,5 @@ For simplicity check unnecessary layers, branches and dependencies. For behavior
 Each finding needs location, concrete consequence and proposed fix. Deduplicate. Distinguish evidence from preference. If required reviewers are unavailable report the gap and stop delivery. In review-only mode return findings without edits. For authorized changes fix material findings, rerun affected checks and request re-review. Stop after two unresolved rounds and surface remaining risk.
 
 Use one diff range and give each required reviewer a distinct question. Supply the approved objective, relevant evidence and file pointers. Avoid copying the conversation and large outputs. Ask for concise findings with location, consequence and fix. Only reviewers affected by corrections need another pass. Preserve required reviewer counts even on a tight budget.
+
+Trace changed behavior to the relevant specification and downstream consumers. Flag stale examples, contradictions, missing tests and version ordering across repositories. Confirm private findings stayed private. Check each repository against its own base and delivery permissions.

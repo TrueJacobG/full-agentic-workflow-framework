@@ -10,3 +10,7 @@ For S agree on the change and one observable check. For larger tasks outline sco
 Wait for explicit plan and test approval. Work one failing behavior at a time. Verify it fails for the intended reason and implement only enough to pass. Reopen decisions only for material new evidence. Never infer authority to publish from planning approval unless the chosen delivery policy expressly grants it.
 
 When the proposed implementation conflicts with the objective, explain the concrete failure or unnecessary cost. Give the simplest viable alternative and its trade-off. Prefer evidence from the target repository. Resolve consequential uncertainty before editing. Follow the user's informed decision unless it conflicts with a mandatory boundary. Reopen it only on new evidence.
+
+## Specifications and dependencies
+
+Consult the applied repositories entry for each primary checkout. Trace affected producers, consumers, libraries, integration tests and shared specs before deciding scope. Follow relevant links only. Include existing documentation updates in the implementation plan. Ask before creating a missing specification or resolving a genuine contradiction. A planning request alone never authorizes edits.

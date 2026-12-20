@@ -137,3 +137,26 @@ python3 -m pytest --cov=scripts --cov-fail-under=85
 ```
 
 [MIT license](LICENSE). External tools and skills retain their own licenses.
+
+## Working across repositories
+
+The installer asks for approval section by section. Enter Markdown directories in default-first order. Obsidian is optional. Configure knowledge permissions separately from app integrations. Existing profiles without knowledge permissions keep their Obsidian rules until reviewed.
+
+For each primary checkout, name related projects, shared specs, the note destination and any style conflict. An optional private profile entry looks like this when the workspace and vault are already approved.
+
+```json
+{
+  "repositories": {
+    "/workspace/store": {
+      "related": ["/workspace/api", "/workspace/tests"],
+      "specs": ["/workspace/specifications"],
+      "vault": "/workspace/.knowledge",
+      "style": false
+    }
+  }
+}
+```
+
+Here the store uses its own JS and TS lint. FF still loads the selected guides on demand. On behavior changes, update existing specifications in the same task and ask before creating a new specification. Keep decisions and progress in the private [Markdown notes](skills/ff-memory/SKILL.md).
+
+Use [task commands](core/workflow.md#task-commands) to register writers, recover interrupted sessions and verify squash merges. Follow [environment isolation](core/isolation.md) for parallel services. The registry coordinates participating writers. It cannot lock out other programs.

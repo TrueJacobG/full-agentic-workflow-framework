@@ -3,6 +3,7 @@ from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
+GUARD_SCHEMA = 2
 DELIVERY = (
     "git.add",
     "git.commit",
@@ -38,7 +39,17 @@ HOME_SECRETS = (
     ".codex/auth.json",
     ".gemini/oauth_creds.json",
 )
-CREDENTIAL_FILES = {".git-credentials", ".netrc", ".pypirc", ".envrc"}
+CREDENTIAL_FILES = {
+    "credentials",
+    ".npmrc",
+    "auth.json",
+    "oauth_creds.json",
+    ".credentials.json",
+    ".git-credentials",
+    ".netrc",
+    ".pypirc",
+    ".envrc",
+}
 CREDENTIAL_NAME = re.compile(
     r"^id_(?:rsa|ed25519|ecdsa|dsa)|service[-_]?account|^secrets\."
     r"|\.(?:pem|key|crt|cer|der|p12|pfx|p7b|p7c|jks|keystore)$"
@@ -97,7 +108,17 @@ def protected(
     exceptions: list[Path] | None = None,
     home: Path | None = None,
 ) -> bool:
-    secrets = home_roots(home or Path.home(), HOME_SECRETS)
+    return protected_with_roots(
+        path, private, home_roots(home or Path.home(), HOME_SECRETS), exceptions
+    )
+
+
+def protected_with_roots(
+    path: Path,
+    private: list[Path],
+    secrets: list[Path],
+    exceptions: list[Path] | None = None,
+) -> bool:
     return any(
         under(p, private)
         or under(p, secrets)
@@ -123,7 +144,10 @@ def decision(policy: dict[str, str], action: str) -> str:
         if "block" in {direct, remote, policy.get("github")}:
             return "block"
         return "ask" if "ask" in {direct, remote} else "allow"
-    group = policy.get(action.partition(".")[0], "ask")
+    name = action.partition(".")[0]
+    group = policy.get(name, "ask")
+    if group != "block" and action not in policy and name + ".unknown" in policy:
+        return policy[name + ".unknown"]
     return "block" if group == "block" else policy.get(action, group)
 
 
@@ -150,6 +174,7 @@ def validate(data: dict[str, Any]) -> None:
         "upstream",
         "browser",
         "repo_worktrees",
+        "repositories",
         "mcp_bindings",
         "enforce_style",
         "mandatory_blocks",
@@ -184,6 +209,7 @@ def validate(data: dict[str, Any]) -> None:
             isinstance(s, str) and s.strip() and s.isprintable() for s in data[key]
         ):
             raise ValueError("Invalid " + key)
+    validate_repositories(data)
     if not data["agents"] or set(data["agents"]) - AGENTS.keys():
         raise ValueError("Select supported agents")
     if set(data.get("hooks", [])) - set(data["agents"]):
@@ -213,8 +239,68 @@ def validate(data: dict[str, Any]) -> None:
     ):
         raise ValueError("Invalid permissions")
     if any(
+        k.endswith(".unknown") and v == "allow" for k, v in data["permissions"].items()
+    ):
+        raise ValueError("Unknown actions cannot be delegated")
+    if any(
         data["permissions"].get(key) != "block"
         or (key.startswith("git.") and key not in (*DELIVERY, *OPT_IN))
         for key in data.get("mandatory_blocks", [])
     ):
         raise ValueError("Mandatory controls cannot be relaxed")
+
+
+def validate_repositories(data: dict[str, Any]) -> None:
+    mapping = data.get("repositories", {})
+    if not isinstance(mapping, dict):
+        raise TypeError("Invalid repository mapping")
+    for path, entry in mapping.items():
+        if (
+            not isinstance(entry, dict)
+            or set(entry) - {"style", "related", "specs", "vault"}
+            or type(entry.get("style", True)) is not bool
+        ):
+            raise ValueError("Invalid repository options")
+        if "vault" in entry and entry["vault"] not in data["vaults"]:
+            raise ValueError("Unknown knowledge destination")
+        for group in ([path], entry.get("related", []), entry.get("specs", [])):
+            if not isinstance(group, list) or not all(
+                isinstance(v, str)
+                and Path(v).is_absolute()
+                and ".." not in Path(v).parts
+                and any(
+                    Path(v).is_relative_to(Path(r).expanduser()) for r in data["roots"]
+                )
+                for v in group
+            ):
+                raise ValueError("Repository outside approved roots")
+
+
+def enforce_style(data: dict[str, Any], path: Path) -> bool:
+    if not data.get("enforce_style", True):
+        return False
+    lang = (
+        "typescript"
+        if path.suffix.lower() in {".ts", ".tsx", ".cts", ".mts"}
+        else "javascript"
+    )
+    if not {"recommended", lang}.intersection(data["standards"]):
+        return False
+    mapping = data.get("repositories", {})
+    return next(
+        (
+            bool(mapping[str(parent)].get("style", True))
+            for parent in path.resolve().parents
+            if str(parent) in mapping
+        ),
+        True,
+    )
+
+
+def knowledge(policy: dict[str, str], action: str) -> str:
+    group = (
+        "knowledge"
+        if any(k == "knowledge" or k.startswith("knowledge.") for k in policy)
+        else "obsidian"
+    )
+    return decision(policy, group + "." + action)

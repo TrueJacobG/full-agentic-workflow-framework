@@ -116,6 +116,7 @@ def test_given_credential_location_when_read_then_denied(
         ".env.e2e",
         ".env.example.local",
         ".envrc",
+        ".npmrc",
         "cert.pem",
         "server.key",
         "id_rsa",
@@ -139,7 +140,6 @@ def test_given_credential_name_when_read_then_denied(
         ".env.example",
         ".git/config",
         ".claude/settings.json",
-        ".npmrc",
         "src/theme/tokens.ts",
         "src/auth/auth-token.service.ts",
         "docs/secret-rotation.md",
@@ -589,3 +589,139 @@ def test_given_unreadable_project_settings_when_file_edited_then_asks(
     write_project_rules(repo, "{broken")
     args = {"file_path": str(repo / "package.json"), "new_string": "{}"}
     assert run("Edit", args, repo, home) == "ask"
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        'cat "My Vault/Private/note.md"',
+        "cd other && cat Private/note.md",
+        'cd "My Vault" && cat Private/note.md',
+        "cat config/.npmrc",
+        "cat vendor/auth.json",
+        "cat credentials",
+        "cat oauth_creds.json",
+    ],
+)
+def test_private_shell_targets(repo: Path, home: Path, command: str) -> None:
+    data = profile()
+    data["private"] = [str(repo / k / "Private") for k in ("My Vault", "other")]
+    event = {"cwd": str(repo), "tool_name": "Bash", "tool_input": {"command": command}}
+    assert verdict(evaluate("claude", event, data, home, {})) == "deny"
+
+
+def test_direct_child_inherits_parent_approval(repo: Path, home: Path) -> None:
+    write_project_rules(
+        repo, json.dumps({"permissions": {"ask": ["Edit(./src/**/*.ts)"]}})
+    )
+    (repo / "src").mkdir()
+    write_project_rules(repo / "src", "{}")
+    assert (
+        run("Edit", {"file_path": "src/x.ts", "new_string": "ok"}, repo, home) == "ask"
+    )
+
+
+def test_repository_style_exceptions(repo: Path, home: Path) -> None:
+    data = profile()
+    event = {
+        "cwd": str(repo),
+        "tool_name": "Edit",
+        "tool_input": {"file_path": "x.ts", "new_string": "enum State { Open }"},
+    }
+    data["standards"] = []
+    assert not evaluate("claude", event, data, home)
+    data.update(
+        standards=["recommended"],
+        roots=[str(repo)],
+        repositories={str(repo): {"style": False}},
+    )
+    assert not evaluate("claude", event, data, home)
+
+
+@pytest.mark.parametrize(
+    "tool,args,expected",
+    [
+        ("Read", {"file_path": "notes/a.md"}, "allow"),
+        ("Edit", {"file_path": "notes/a.md", "new_string": "test"}, "deny"),
+        ("Bash", {"command": "cd notes && cat a.md"}, "allow"),
+        ("Bash", {"command": 'echo text > "notes/a.md"'}, "deny"),
+        (
+            "apply_patch",
+            {"input": "*** Begin Patch\n*** Add File: notes/a.md\n+ok\n*** End Patch"},
+            "deny",
+        ),
+        ("mcp__ff-obsidian__write", {}, "deny"),
+        ("mcp__ff-obsidian__delete", {}, "ask"),
+    ],
+)
+def test_knowledge_routes(
+    repo: Path, home: Path, tool: str, args: dict, expected: str
+) -> None:
+    data = profile()
+    data.update(vaults=[str(repo / "notes")], packs=["obsidian"])
+    data["permissions"].update(
+        {
+            "knowledge.read": "allow",
+            "knowledge.create": "block",
+            "knowledge.write": "block",
+            "knowledge.delete": "ask",
+            "obsidian.write": "allow",
+            "obsidian.delete": "allow",
+        }
+    )
+    assert (
+        verdict(
+            evaluate(
+                "claude",
+                {"tool_name": tool, "tool_input": args, "cwd": str(repo)},
+                data,
+                home,
+                {},
+            )
+        )
+        == expected
+    )
+
+
+@pytest.mark.parametrize(
+    "tool,args",
+    [
+        (
+            "apply_patch",
+            {
+                "input": "*** Begin Patch\n*** Update File: notes/a.md\n*** Move to: out.md\n@@\n-old\n+ok\n*** End Patch"
+            },
+        ),
+        ("Bash", {"command": "obsidian read file=task"}),
+        ("Bash", {"command": "obsidian delete file=task"}),
+    ],
+)
+def test_knowledge_limits_on_moves_and_named_cli(
+    repo: Path, home: Path, tool: str, args: dict
+) -> None:
+    data = profile()
+    (repo / "notes").mkdir()
+    (repo / "notes/a.md").write_text("old")
+    data.update(vaults=[str(repo / "notes")], packs=["obsidian"])
+    data["permissions"].update(
+        {
+            "knowledge.read": "block",
+            "knowledge.create": "allow",
+            "knowledge.write": "allow",
+            "knowledge.delete": "block",
+            "obsidian.read": "allow",
+            "obsidian.delete": "allow",
+        }
+    )
+    assert (
+        verdict(
+            evaluate(
+                "claude",
+                {"tool_name": tool, "tool_input": args, "cwd": str(repo)},
+                data,
+                home,
+                {},
+            )
+        )
+        == "deny"
+    )

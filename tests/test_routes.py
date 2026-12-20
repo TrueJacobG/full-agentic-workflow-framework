@@ -38,3 +38,15 @@ def test_legacy_profile_can_opt_out(tmp_path: Path) -> None:
     data["skills"] = ["ff-help"]
     result = render(Path.cwd(), tmp_path, data)
     assert "ff-design" not in result[tmp_path / ".codex/AGENTS.md"]
+
+
+def test_installed_guidance_covers_cross_repository_work(tmp_path: Path) -> None:
+    profile = json.loads(Path("profile.example.json").read_text())
+    files = render(Path.cwd(), tmp_path, profile)
+    skills = tmp_path / ".agents/skills"
+    assert "Specifications" in files[skills / "ff-plan/SKILL.md"]
+    assert "specification" in files[skills / "ff-review/SKILL.md"]
+    for folder in ("Tasks", "Repositories", "Domains"):
+        assert folder in files[skills / "ff-memory/SKILL.md"]
+    assert "--agent" in Path("core/workflow.md").read_text()
+    assert Path("core/isolation.md").is_file()

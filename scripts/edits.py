@@ -27,7 +27,7 @@ TEXT_KEYS = (
     "text",
 )
 
-Kind = Literal["add", "update", "delete", "write"]
+Kind = Literal["move", "add", "update", "delete", "write"]
 PATCH_KINDS: dict[str, Kind] = {"Add": "add", "Update": "update", "Delete": "delete"}
 
 
@@ -66,9 +66,13 @@ def patch_blocks(command: str) -> list[PatchBlock]:
 
 def patch_edits(command: str) -> list[Edit]:
     found = [
-        Edit(path, "\n".join(block.added), block.kind)
+        Edit(
+            path,
+            "\n".join(block.added),
+            "move" if len(block.paths) > 1 and index == 0 else block.kind,
+        )
         for block in patch_blocks(command)
-        for path in block.paths
+        for index, path in enumerate(block.paths)
     ]
     if not found:
         raise ValueError("Unknown patch")

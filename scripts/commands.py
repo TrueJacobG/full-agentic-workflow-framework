@@ -6,7 +6,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-from .policy import LINT_DIRECTIVE, decision
+from .policy import LINT_DIRECTIVE, decision, knowledge
 
 READ_ONLY = re.compile(
     r"(?:grep|rg|git\s+(?:grep|log|diff|show)|cat|head|tail|less|ls|wc|jq|stat|file)\b"
@@ -328,7 +328,11 @@ def changes_guarded_config(args: list[str]) -> bool:
 
 
 def configured(policy: dict[str, str], key: str, default: str = "allow") -> str:
-    if key in policy or key.partition(".")[0] in policy:
+    if (
+        key in policy
+        or key.partition(".")[0] in policy
+        or key.partition(".")[0] + ".unknown" in policy
+    ):
         return decision(policy, key)
     return default
 
@@ -608,6 +612,16 @@ def action(tokens: list[str], shell: Shell) -> str:
             "obsidian": "obsidian",
             "playwright": "playwright",
         }.get(name)
+        if pack == "obsidian" and any(
+            k.partition(".")[0] in {"knowledge", "obsidian"} for k in policy
+        ):
+            op = args[0] if args else "unknown"
+            return strictest(
+                [
+                    configured(policy, "obsidian." + op, "block"),
+                    knowledge(policy, "read" if op == "search" else op),
+                ]
+            )
         if pack and any(k == pack or k.startswith(pack + ".") for k in policy):
             return configured(
                 policy, pack + "." + (args[0] if args else "unknown"), "block"
@@ -619,6 +633,8 @@ def action(tokens: list[str], shell: Shell) -> str:
                 return "block"
             if "--admin" in args:
                 return "block"
+            if args[0] == "search":
+                return configured(policy, "github.search", "block")
             if args[:2] == ["workflow", "run"]:
                 return configured(policy, "actions.dispatch", "ask")
             if args[0] == "run" and len(args) > 1:
@@ -635,13 +651,18 @@ def action(tokens: list[str], shell: Shell) -> str:
             if args[0] == "pr" and len(args) > 1:
                 return configured(
                     policy,
-                    "github." + args[1],
+                    "github."
+                    + {"list": "view", "status": "view"}.get(args[1], args[1]),
                     "allow"
                     if args[1] in {"view", "diff", "checks", "list", "status"}
                     else "ask",
                 )
             if any(k.split(".")[0] in {"actions", "github"} for k in policy):
-                return "block"
+                return configured(
+                    policy,
+                    "actions.unknown" if args[0] == "workflow" else "github.unknown",
+                    "block",
+                )
         if name in {"npm", "pnpm", "yarn", "bun"} and args:
             if "audit" in args and {"--force", "-f"}.intersection(args):
                 return "block"

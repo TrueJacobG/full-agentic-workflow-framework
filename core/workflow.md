@@ -19,6 +19,12 @@ Challenge a proposed solution when it adds measurable cost, risks compatibility 
 
 For real planning use the selected upstream grilling skill or run the same interview directly. Resolve facts from available evidence first. Ask up to four independent questions per round with a recommendation for each. Stop when decisions are clear. Split into small, independently verifiable pieces with blockers and acceptance checks. Agree on public test boundaries, what each misses, compatibility, scope, delivery permissions and rollback. Wait for explicit approval. Avoid repeating interviews or publishing tickets automatically.
 
+## Cross-repository work
+
+For behavior changes check the applied repositories mapping even without a ticket. Use the primary checkout path for lookups. Inspect the related producers, consumers, libraries, tests and specs that could change the decision. Check both directions of links. Confirm actual dependencies in the code. A link does not authorize access. Respect each repository's scope, branch, review and delivery rules.
+
+During approved implementation update existing specifications, examples and diagrams affected by changed behavior without a second approval. If sources conflict, ask before choosing the intended behavior. Ask whether a missing specification should be created. Verify the resulting contract across affected repositories. Report unavailable sources and outstanding edits. Never publish private notes.
+
 ## Workspace
 
 Use the repository's base, branch and worktree policy. Check existing worktrees, current branch, dirty files, active sessions, merge status and unfinished work. A clean checkout can still be occupied. Ask when uncertain. Reuse an existing task checkout only after confirming ownership. Never move or stash another task's changes.
@@ -65,6 +71,8 @@ Use only selected skills. Run ff-improve only on explicit request to evaluate re
 
 ## Task commands
 
-From the FF root preview `python3 -m scripts.tasks workspace ABC-123 --repo /absolute/checkout --base main`. Substitute the approved ticket or slug and verified local base branch. Pass `--busy` when another session owns a clean checkout. Set repo_worktrees in the private profile to override the machine default by absolute repository path, for example `{"/workspace/service":"direct"}`. Review the plan before substituting `start` for `workspace`. It prompts before switching or creating a checkout. Isolation requires Git to ignore .worktrees in that repository.
+From the FF root preview `python3 -m scripts.tasks workspace ABC-123 --repo /absolute/checkout --base main`. Substitute the approved ticket or slug and verified local base branch. Pass `--busy` when another session owns a clean checkout. Set repo_worktrees in the private profile to override the machine default by absolute repository path, for example `{"/workspace/service":"direct"}`. Review the plan before substituting `start` for `workspace`. For a writer add `--agent codex` (or the selected client ID) to `start`. It prompts before changing the checkout and registers the writer. For an existing task branch use `claim` with the same arguments after checking ownership. Use [the isolation procedure](isolation.md) before running parallel services. Isolation requires Git to ignore .worktrees in that repository.
 
-Use `finish` with the same arguments only after confirming integration and exclusive ownership. It checks FF ownership, ancestry and local files before non-forced removal. It leaves branches intact. Squash merges may need manual verification because the branch tip is outside the base history. For notes follow [ff-memory](../skills/ff-memory/SKILL.md).
+Readers need no registration. For writers keep the returned session ID private. When editing stops run `release` with the same task, repo and base plus `--session ID`. The private registry under ~/.ff-backups survives restarts. An occupied checkout needs an ownership check. For a missing or abandoned checkout verify the prior writer is gone before explicitly releasing its claim. Never expire claims based on age.
+
+Use `finish` after release only after confirming integration and exclusive ownership. It checks FF ownership, ancestry and local files before non-forced removal. It leaves branches intact. For a squash merge pass `--pr NUMBER` after refreshing the local base. FF checks the same-repository merged PR, exact head, branch, target and merge revision against local history. If GitHub access or proof is missing, retain the worktree. Clean up verified disposable outputs first. Any remaining ignored files block removal. For notes follow [ff-memory](../skills/ff-memory/SKILL.md).

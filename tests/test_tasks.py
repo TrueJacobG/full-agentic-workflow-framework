@@ -233,3 +233,245 @@ def test_one_note_approval(tmp_path: Path) -> None:
             True,
             lambda q: pytest.fail("block cannot prompt"),
         )
+
+
+def test_markdown_destinations(tmp_path: Path) -> None:
+    from scripts import tasks
+
+    data = settings(tmp_path)
+    for n in ("notes", "other"):
+        (tmp_path / n).mkdir()
+    data["vaults"].append(str(tmp_path / "other"))
+    app = str(tmp_path / "app")
+    data.update(
+        permissions={
+            "knowledge.read": "allow",
+            "knowledge.create": "allow",
+            "knowledge.write": "allow",
+        },
+        repositories={
+            app: {
+                "vault": str(tmp_path / "other"),
+                "specs": [str(tmp_path / "spec")],
+                "related": [str(tmp_path / "api")],
+            }
+        },
+    )
+    index = tasks.destination(data, [Path(app)], None)
+    assert index == 1
+    assert tasks.destination(data, [Path(app) / ".worktrees/topic"], None) == 1
+    with pytest.raises(ValueError):
+        tasks.destination(data, [Path(app) / "../bad"], None)
+    assert tasks.destination(data, [], None) == 0
+    with pytest.raises(ValueError):
+        tasks.destination(data, [Path(app), tmp_path / "api"], None)
+    assert tasks.destination(data, [Path(app), tmp_path / "api"], 0) == 0
+    tasks.note(data, index, "APP-2", {"objective": "Test"}, "absent", True)
+    assert (tmp_path / "other/Tasks/APP-2.md").exists()
+    for folder in ("Repositories", "Domains"):
+        tasks.note(
+            data,
+            index,
+            "orders",
+            {"findings": ["Current"], "objective": "Orders"},
+            "absent",
+            True,
+            folder=folder,
+        )
+        assert (tmp_path / "other" / folder / "orders.md").exists()
+    with pytest.raises(ValueError):
+        tasks.note(data, index, "orders", {}, "", False, folder="../")
+
+
+def test_session_ownership(tmp_path: Path) -> None:
+    from scripts.tasks import managed
+
+    repo = tmp_path / "app"
+    repo.mkdir()
+    cfg = settings(tmp_path)
+    git(repo, "init", "-b", "main")
+    git(
+        repo,
+        "-c",
+        "user.name=Test",
+        "-c",
+        "user.email=test@example.invalid",
+        "commit",
+        "--allow-empty",
+        "-m",
+        "fixture",
+    )
+
+    def act(
+        op: str, key: str = "topic", owner: str = "", answer: str = "APPLY"
+    ) -> dict:
+        return managed(
+            tmp_path,
+            cfg,
+            repo,
+            key,
+            "main",
+            False,
+            op,
+            lambda _: answer,
+            "codex",
+            owner,
+        )
+
+    assert act("start", answer="no")["action"] == "direct"
+    claim = act("start")
+    assert claim["session"]
+    assert act("workspace")["action"] == "occupied"
+    assert act("workspace", "second")["action"] == "isolate"
+    for op in ("claim", "release", "finish"):
+        with pytest.raises(ValueError):
+            act(op)
+    act("release", owner=claim["session"], answer="no")
+    assert act("workspace")["action"] == "occupied"
+    act("release", owner=claim["session"])
+    assert act("claim")["session"] != claim["session"]
+
+
+def test_squash_cleanup_requires_exact_pr(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import subprocess
+
+    from scripts.tasks import transition
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    cfg = settings(tmp_path)
+    cfg["worktrees"] = "always"
+    git(repo, "init", "-b", "main")
+
+    def commit(root: Path, message: str) -> None:
+        git(
+            root,
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.invalid",
+            "commit",
+            "-am",
+            message,
+        )
+
+    (repo / ".gitignore").write_text(".worktrees/\n")
+    git(repo, "add", ".gitignore")
+    commit(repo, "initial")
+    args = (cfg, repo, "topic", "main", False)
+    folder = Path(transition(*args, "start", lambda _: "APPLY")["directory"])
+    (folder / "f").write_text("one")
+    git(folder, "add", "f")
+    commit(folder, "feature")
+    git(repo, "merge", "--squash", "topic")
+    commit(repo, "squashed")
+    proof = {
+        "state": "MERGED",
+        "isCrossRepository": False,
+        "headRefName": "topic",
+        "headRefOid": "wrong",
+        "baseRefName": "main",
+        "mergeCommit": {"oid": git(repo, "rev-parse", "HEAD").strip()},
+    }
+    real = subprocess.run
+
+    def run(cmd: list[str], **kwargs: object) -> subprocess.CompletedProcess:
+        if cmd[0] == "gh":
+            return subprocess.CompletedProcess(cmd, 0, json.dumps(proof).encode())
+        return real(cmd, **kwargs)
+
+    monkeypatch.setattr(subprocess, "run", run)
+    prompts: list[str] = []
+
+    def decline(q: str) -> str:
+        prompts.append(q)
+        return "no"
+
+    transition(*args, "finish", decline, pr=17)
+    assert "GitHub PR #17" in prompts[0]
+    cfg["permissions"]["github.view"] = "block"
+    with pytest.raises(ValueError, match="blocked"):
+        transition(*args, "finish", lambda _: "APPLY", pr=17)
+    cfg["permissions"]["github.view"] = "ask"
+    with pytest.raises(ValueError):
+        transition(*args, "finish", lambda _: "APPLY", pr=17)
+    assert folder.exists()
+    proof["headRefOid"] = git(folder, "rev-parse", "HEAD").strip()
+    transition(*args, "finish", lambda _: "APPLY", pr=17)
+    assert not folder.exists()
+
+
+def test_session_after_branch_switch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import sys
+
+    from scripts.tasks import main
+
+    repo = tmp_path / "app"
+    repo.mkdir()
+    cfg = settings(tmp_path)
+    git(repo, "init", "-b", "main")
+    git(
+        repo,
+        "-c",
+        "user.name=Test",
+        "-c",
+        "user.email=test@example.invalid",
+        "commit",
+        "--allow-empty",
+        "-m",
+        "fixture",
+    )
+    monkeypatch.setenv("HOME", str(tmp_path))
+    store = tmp_path / ".ff-backups"
+    store.mkdir(mode=0o700)
+    (store / "state.json").write_text(json.dumps({"profile": cfg}))
+    monkeypatch.setattr("builtins.input", lambda q: "APPLY")
+
+    def call(op: str, *args: str) -> dict:
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            ["tasks", op, "topic", "--repo", str(repo), "--base", "main", *args],
+        )
+        main()
+        return json.loads(capsys.readouterr().out)
+
+    with pytest.raises(ValueError):
+        call("start")
+    session = call("start", "--agent", "codex")["session"]
+    git(repo, "switch", "main")
+    assert call("workspace")["action"] == "occupied"
+    call("release", "--session", session)
+    assert json.loads((store / "sessions.json").read_text()) == {}
+
+
+def test_recover_removed_external_claim(tmp_path: Path) -> None:
+    from scripts.tasks import managed
+
+    repo = tmp_path / "app"
+    folder = tmp_path / "second"
+    repo.mkdir()
+    cfg = settings(tmp_path)
+    git(repo, "init", "-b", "main")
+    git(
+        repo,
+        "-c",
+        "user.name=Test",
+        "-c",
+        "user.email=test@example.invalid",
+        "commit",
+        "--allow-empty",
+        "-m",
+        "fixture",
+    )
+    git(repo, "worktree", "add", "-b", "topic", str(folder))
+    args = (tmp_path, cfg, repo, "topic", "main", False)
+    session = managed(*args, "claim", lambda _: "APPLY", "codex")["session"]
+    git(repo, "worktree", "remove", str(folder))
+    assert managed(*args, "workspace", lambda _: "")["action"] == "missing checkout"
+    managed(*args, "release", lambda _: "APPLY", owner=session)
+    assert managed(*args, "workspace", lambda _: "")["action"] == "ask"
