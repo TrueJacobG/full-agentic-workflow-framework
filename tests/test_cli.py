@@ -140,7 +140,8 @@ def test_one_approval_migrates_all_clients(
     assert all((home / path).read_text() == path for path in paths)
 
 
-def test_replacement_and_policy_preflight(tmp_path: Path) -> None:
+@pytest.mark.parametrize("action", ["install", "update"])
+def test_replacement_and_policy_preflight(tmp_path: Path, action: str) -> None:
     repo = tmp_path / "ff"
     home = tmp_path / "home"
     dest = home / ".claude/CLAUDE.md"
@@ -162,7 +163,7 @@ def test_replacement_and_policy_preflight(tmp_path: Path) -> None:
     data["permissions"]["git.push"] = "allow"
     file.write_text(json.dumps(data))
     old = dest.read_text()
-    run(repo, home, "update", True, lambda q: "no" if "git.push" in q else "APPLY")
+    run(repo, home, action, True, lambda q: "no" if "git.push" in q else "APPLY")
     assert dest.read_text() == old
     next((home / ".ff-backups/original").rglob("CLAUDE.md")).write_text("edited")
     with pytest.raises(ValueError, match="damaged"):
