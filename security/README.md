@@ -55,8 +55,9 @@ An edit that replaces part of a file may stop inside an open JSX element. The ch
 | Merge or enable automatic merge | github.merge |
 | Commit or push in a command that runs other commands first | git.chain, off by default |
 | Stage everything: `git add .`, `-A`, `-u`, `:/`, a pathspec that covers the current directory, or `git commit -a` | git.stage_all, off by default |
+| Name an AI tool in commit or PR text, such as a `Co-Authored-By` trailer or a "Generated with" footer | git.ai_attribution, off by default |
 
-Both extra permissions default to block, and a missing key counts as block. A custom delivery choice asks about each. A blocked `git` group or an employer block on either key wins.
+The extra permissions default to block, and a missing key counts as block. A custom delivery choice asks about each. A blocked `git` group or an employer block on any of them wins.
 
 A chained commit or push runs only when `git.chain` is not block and the guard can resolve, before anything runs, which directory and branch each command will use. Every other commit and push rule still applies to each command in the chain.
 
@@ -64,6 +65,14 @@ A chained commit or push runs only when `git.chain` is not block and the guard c
 - Denied: anything it cannot resolve statically. That covers pipes, `||`, `&`, subshells, groups, loops, conditions, `eval` and `source`, `$(...)` or backticks anywhere in the command, a `cd` target that uses variables, `~`, `-`, globs or `CDPATH`, and a `cd` followed by `;` or a new line.
 - Denied: a command before the commit or push that may switch branch or change push settings, such as `checkout`, `switch`, `reset`, `merge`, `rebase`, `pull`, `branch` with a name, `config` writes, `remote`, `worktree`, `stash`, `init`, `clone`, `gh pr checkout`, `gh pr merge` and `gh pr close`. It also denies a git call with options it cannot parse.
 - Not covered: what a script or another program in the chain does, such as a test runner that switches branch.
+
+With `git.ai_attribution` blocked, the guard denies `git commit`, `git merge`, `gh pr create`, `gh pr edit` and `gh pr merge` when an argument contains a `Co-Authored-By` trailer (separator `:` or `=`) that names a tool by vendor address or model name, or a "generated with", "created with" or robot-emoji footer for one. That covers `-m`, `--message`, `--trailer` and heredoc messages. A human co-author passes, and so does a message that only mentions a tool. Searching for the phrase with grep or `git log --grep` stays allowed.
+
+The guard cannot read `-F` files, `--body-file` files, editor messages or text assembled before the command, and quoting tricks such as `$'...\x61'` hide a name from it. It does not cover `gh pr comment` or `gh pr review`, or tools that its list does not name.
+
+Stop the client writing the text first (see [agents/compatibility.md](../agents/compatibility.md#stop-clients-adding-attribution)). CI backs the guard with `python3 -m scripts.attribution --range BASE..HEAD --env PR_TITLE --env PR_BODY` on every pull request except Dependabot's, including when its title or body is edited. It prints only commit hashes and variable names. A GitHub squash merge copies the branch commit messages unless the repository sets the squash message to the pull request body.
+
+Rollback to a guard that predates this control stops enforcing it. Rollback prints a warning when the profile does not allow the control, and refuses it when the control is a mandatory block.
 
 Choose defaults or custom during configuration. Work starts with delivery blocked. Employer blocks recorded in mandatory_blocks cannot be removed through an ordinary update. An editable pack choice that conflicts with the work default is reviewed individually. A blocked group wins. To open a PR without pushing, use an already published branch and put `--head BRANCH` immediately after `gh pr create`. FF treats other forms as potentially pushing. Commands that may also stage or commit can require multiple permissions.
 

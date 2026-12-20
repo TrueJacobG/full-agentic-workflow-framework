@@ -3,7 +3,7 @@ from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
-GUARD_SCHEMA = 2
+GUARD_SCHEMA = 3
 DELIVERY = (
     "git.add",
     "git.commit",
@@ -12,7 +12,7 @@ DELIVERY = (
     "github.create",
     "github.merge",
 )
-OPT_IN = ("git.chain", "git.stage_all")
+OPT_IN = ("git.chain", "git.stage_all", "git.ai_attribution")
 HOOKS = {
     "claude": ".claude/settings.json",
     "codex": ".codex/hooks.json",
@@ -25,6 +25,18 @@ AGENTS = {
     "copilot": ".copilot/copilot-instructions.md",
     "agy": ".gemini/GEMINI.md",
 }
+TRAILER_TOOLS = (
+    r"(?:@anthropic\.com|@openai\.com|@cursor\.com|aider\.chat)(?![\w.-])|devin-ai"
+    r"|\bclaude (?:code|opus|sonnet|haiku|fable|\d)|\b(?:copilot|codex|chatgpt)\b"
+    r"|\bgemini(?:[- ]cli|[- ]code[- ]assist| \d)|\bcursor agent\b"
+)
+FOOTER_TOOLS = r"claude|codex|copilot|gemini|cursor|chatgpt|aider|devin"
+AI_ATTRIBUTION = re.compile(
+    rf"co-authored-by\s*[:=][^\n;]{{0,200}}?(?:{TRAILER_TOOLS})"
+    rf"|(?:generated|created|made|written)\s+(?:with|by)\s+[\[*_]*(?:{FOOTER_TOOLS})(?![\w-])"
+    r"|🤖\s*generated",
+    re.IGNORECASE,
+)
 LINT_DIRECTIVE = re.compile(r"eslint-disable|@ts-(?:ignore|nocheck|expect-error)")
 SECRET_SEGMENTS = {".ssh", ".aws", ".gnupg", ".kube", ".wrangler", ".expo"}
 HOME_SECRETS = (

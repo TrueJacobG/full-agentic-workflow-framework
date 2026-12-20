@@ -4,7 +4,7 @@ import json
 import os
 import shutil
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any
 
@@ -120,6 +120,10 @@ def conflicts(
     return prompts
 
 
+def missing_controls(keys: Iterable[str], policy_text: str) -> list[str]:
+    return [key for key in keys if f'"{key}"' not in policy_text]
+
+
 def run(
     repo: Path, home: Path, action: str, commit: bool, ask: Callable[[str], str] = input
 ) -> int:
@@ -176,14 +180,11 @@ def run(
         data = approved(home)
         validate(data)
         guard = saved.get("previous_guard", "")
-        previous_policy = (
-            (verified(home, guard) / "scripts/policy.py").read_text().splitlines()
-        )
+        previous_text = (verified(home, guard) / "scripts/policy.py").read_text()
+        previous_policy = previous_text.splitlines()
+        mandatory = set(OPT_IN).intersection(data.get("mandatory_blocks", []))
         if f"GUARD_SCHEMA = {GUARD_SCHEMA}" not in previous_policy and (
-            (
-                set(OPT_IN).intersection(data.get("mandatory_blocks", []))
-                and 'OPT_IN = ("git.chain", "git.stage_all")' not in previous_policy
-            )
+            missing_controls(mandatory, previous_text)
             or "repositories" in data
             or data["vaults"]
             or any(
@@ -194,6 +195,12 @@ def run(
             raise ValueError(
                 "Previous guard incompatible with current policy. Keep the active guard."
             )
+        unenforced = missing_controls(
+            [k for k in OPT_IN if data["permissions"].get(k, "block") != "allow"],
+            previous_text,
+        )
+        if unenforced:
+            print("Previous guard does not enforce", ", ".join(unenforced))
         restore(home)
         changes = plan(
             home, registrations(repo, home, data["hooks"], guard), data["mode"]

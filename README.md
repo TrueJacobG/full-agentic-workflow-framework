@@ -98,6 +98,8 @@ Integrate preserves existing regular instruction text and refuses collisions wit
 
 Configure delivery operations independently. Work defaults to human delivery. Record mandatory employer blocks during setup. Resolve editable conflicts individually. Always apply stricter instructions from the current task.
 
+AI attribution in commit and pull request text, such as a `Co-Authored-By` trailer, is blocked by default. See [delivery controls](security/README.md#delivery-controls) for what the guard can and cannot see.
+
 Restart the clients after installation. Run the harmless checks in the [verification guide](security/README.md#verify-work-controls). An operator records each result privately. A missing client, failed check or stale confirmation keeps work mode unready. Personal mode reports verification gaps as warnings.
 
 ```sh
