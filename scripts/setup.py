@@ -8,6 +8,31 @@ from .extensions import selected
 from .policy import AGENTS, DELIVERY, OPT_IN, decision, validate
 from .standards import catalog
 
+HIGH_IMPACT = {
+    "delete",
+    "refund",
+    "deploy",
+    "publish",
+    "submit",
+    "merge",
+    "push",
+    "bulk",
+    "configure",
+    "dispatch",
+    "send",
+    "migrate",
+    "cancel",
+    "trigger",
+    "rerun",
+    "transfer",
+    "upload",
+    "export",
+    "query",
+    "transition",
+    "stop",
+    "build",
+    "acknowledge",
+}
 Ask = Callable[[str], str]
 
 
@@ -31,7 +56,7 @@ def permissions(repo: Path, key: str, preset: str, ask: Ask) -> dict[str, str]:
     if preset == "off":
         return {key: "block"}
     _, read, write, _, _ = table[key]
-    result = {}
+    result = {key + ".unknown": "ask" if preset in {"confirm", "delegate"} else "block"}
     for action in (read + " " + write).split():
         default = (
             "allow"
@@ -43,9 +68,12 @@ def permissions(repo: Path, key: str, preset: str, ask: Ask) -> dict[str, str]:
                 "custom": "block",
             }[preset]
         )
+        sensitive = action in HIGH_IMPACT and action in write.split()
+        if sensitive and preset == "delegate":
+            default = "ask"
         result[key + "." + action] = (
             (ask(f"{key}.{action} [allow/ask/block, {default}] ") or default)
-            if preset == "custom"
+            if preset == "custom" or (sensitive and preset == "delegate")
             else default
         )
     return result
@@ -64,6 +92,11 @@ def check_choices(repo: Path, data: dict[str, Any]) -> None:
             "dependencies",
             "dependencies.restore",
             "dependencies.add",
+            "knowledge",
+            "knowledge.read",
+            "knowledge.write",
+            "knowledge.delete",
+            "knowledge.create",
             "production",
             "secrets",
         }
@@ -169,60 +202,117 @@ def delivery(data: dict[str, Any], ask: Ask) -> None:
         policy["github.push"] = "block"
 
 
+def approve(ask: Ask, section: str, choices: object) -> None:
+    if (
+        ask(f"Approve {section}? {json.dumps(choices, sort_keys=True)} Type APPLY: ")
+        != "APPLY"
+    ):
+        raise ValueError("Section declined. No draft saved")
+
+
+def names(value: str) -> list[str]:
+    return [v.strip() for v in value.split(",") if v.strip()]
+
+
+def routing(data: dict[str, Any], ask: Ask) -> None:
+    if data["vaults"]:
+        rights = {}
+        for op in ("read", "create", "write", "delete"):
+            default = "ask" if op == "delete" else "allow"
+            rights["knowledge." + op] = (
+                ask(f"Markdown {op} allow/ask/block [{default}] ") or default
+            )
+        approve(ask, "Markdown access", rights)
+        data["permissions"].update(rights)
+    while raw := ask(
+        "Map repository path for specs, dependencies or style [empty to finish] "
+    ).strip():
+        path = Path(raw).expanduser()
+        mapping = data.setdefault("repositories", {})
+        if str(path) in mapping:
+            raise ValueError("Duplicate repository")
+        entry: dict[str, Any] = {}
+        for label, key in (
+            ("Related repositories", "related"),
+            ("Specification repositories", "specs"),
+        ):
+            entry[key] = [
+                str(Path(v).expanduser())
+                for v in names(ask(label + " [comma-separated paths or empty] "))
+            ]
+        if data["vaults"]:
+            choice = int(ask("Task vault number [1, first listed] ") or "1")
+            if not 1 <= choice <= len(data["vaults"]):
+                raise ValueError("Unknown task vault")
+            entry["vault"] = data["vaults"][choice - 1]
+        answer = (
+            ask(
+                "Use repository lint alone when JS/TS rules conflict? yes/no [no conflict] "
+            )
+            or "no"
+        )
+        if answer not in {"yes", "no"}:
+            raise ValueError("Expected yes or no")
+        entry["style"] = answer == "no"
+        approve(ask, "repository " + path.name, entry)
+        mapping[str(path)] = entry
+
+
 def configure(repo: Path, ask: Ask) -> dict[str, Any]:
     data: dict[str, Any] = json.loads((repo / "profile.example.json").read_text())
     env = ask("Environment [personal/work] ") or "personal"
     agents = ask("Agent IDs separated by commas [detected] ")
     data.update(
         environment=env,
-        agents=agents.split(",") if agents else [k for k in AGENTS if shutil.which(k)],
+        agents=names(agents) if agents else [k for k in AGENTS if shutil.which(k)],
         mode=ask("Mode [integrate/replace] ") or "integrate",
     )
+    approve(ask, "clients and migration", [env, data["agents"], data["mode"]])
     for key in ["roots", "vaults", "private"]:
         answer = ask(f"{key} separated by commas [{', '.join(data[key])}] ")
         if answer:
             data[key] = [s.strip() for s in answer.split(",")]
+    approve(
+        ask,
+        "workspace and exclusions",
+        [data[k] for k in ("roots", "vaults", "private")],
+    )
     data["branch"] = ask("Branch [ticket/slug/custom] ") or (
         "ticket" if env == "work" else "slug"
     )
     if data["branch"] == "custom":
         data["pattern"] = ask("Pattern with {ticket} or {slug} ")
     data["worktrees"] = ask("Worktrees [adaptive/direct/always] ") or "adaptive"
+    approve(
+        ask,
+        "branch and worktrees",
+        [data["branch"], data["pattern"], data["worktrees"]],
+    )
     data["browser"] = ask("Dedicated browser [none/chrome/brave] ") or "none"
+    approve(ask, "browser", data["browser"])
     standards = ask("Standard IDs [recommended/none/comma list] ") or "recommended"
-    data["standards"] = [] if standards == "none" else standards.split(",")
+    data["standards"] = [] if standards == "none" else names(standards)
     data["cleanup"] = ask("Cleanup [proportional/minimal/extended] ") or "proportional"
-    data["packs"] = list(
-        filter(
-            None,
-            ask("Pack IDs separated by commas (" + ", ".join(packs(repo)) + ") ").split(
-                ","
-            ),
-        )
+    approve(ask, "standards and cleanup", [data["standards"], data["cleanup"]])
+    routing(data, ask)
+    data["packs"] = names(
+        ask("Pack IDs separated by commas (" + ", ".join(packs(repo)) + ") [none] ")
     )
+    approve(ask, "integration selection", data["packs"])
     for key in data["packs"]:
-        data["permissions"].update(
-            permissions(
-                repo,
-                key,
-                ask(key + " [read/confirm/delegate/custom/off] ") or "read",
-                ask,
-            )
+        rules = permissions(
+            repo, key, ask(key + " [read/confirm/delegate/custom/off] ") or "read", ask
         )
+        approve(ask, key, rules)
+        data["permissions"].update(rules)
     delivery(data, ask)
-    data["hooks"] = list(
-        filter(
-            None,
-            ask(
-                "Register guard on clients with new hook files [comma list or empty] "
-            ).split(","),
-        )
+    approve(ask, "delivery and mandatory controls", data["permissions"])
+    data["hooks"] = names(
+        ask("Register guard on clients with new hook files [comma list or empty] ")
     )
-    data["upstream"] = list(
-        filter(
-            None, ask("Reviewed upstream skill IDs [comma list or empty] ").split(",")
-        )
-    )
+    approve(ask, "hooks", data["hooks"])
+    data["upstream"] = names(ask("Reviewed upstream skill IDs [comma list or empty] "))
+    approve(ask, "external skills", data["upstream"])
     validate(data)
     check_choices(repo, data)
     return data

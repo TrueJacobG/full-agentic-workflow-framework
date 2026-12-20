@@ -28,6 +28,7 @@ def test_work(tmp_path: Path) -> None:
             "brave",
             "recommended",
             "proportional",
+            "",
             "jira",
             "read",
             "",
@@ -36,7 +37,9 @@ def test_work(tmp_path: Path) -> None:
             "",
         ]
     )
-    data = configure(repo, lambda _: next(answers))
+    data = configure(
+        repo, lambda q: "APPLY" if q.startswith("Approve ") else next(answers)
+    )
     validate(data)
     assert data["permissions"]["git.commit"] == "block"
     assert data["permissions"]["jira.edit"] == "block"
@@ -168,3 +171,84 @@ def test_blocked_git_group_keeps_opt_ins_blocked() -> None:
     delivery(data, lambda q: "custom" if q.startswith("Delivery") else "allow")
     assert data["permissions"]["git.chain"] == "block"
     assert data["permissions"]["git.stage_all"] == "block"
+
+
+@pytest.mark.parametrize(
+    "preset,expected",
+    [
+        ("off", "block"),
+        ("read", "block"),
+        ("custom", "block"),
+        ("confirm", "ask"),
+        ("delegate", "ask"),
+    ],
+)
+def test_unlisted_op_and_search(preset: str, expected: str) -> None:
+    from scripts.commands import shell_rule
+
+    for name, cmd in [
+        ("github", "gh pr close 2"),
+        ("jira", "acli jira workitem other ABC-123"),
+        ("docker", "docker other"),
+        ("phrase", "phrase other"),
+    ]:
+        rules = permissions(Path.cwd(), name, preset, lambda q: "")
+        assert shell_rule(cmd, Path.cwd(), rules, {}) == expected
+    rules = permissions(Path.cwd(), "github", preset, lambda q: "")
+    assert shell_rule("gh search prs docs", Path.cwd(), rules, {}) == (
+        "block" if preset == "off" else "allow"
+    )
+
+
+def test_sensitive_delegation() -> None:
+    for name, op in [
+        ("jira", "delete"),
+        ("stripe", "refund"),
+        ("expo", "publish"),
+        ("github", "merge"),
+    ]:
+        assert (
+            permissions(Path.cwd(), name, "delegate", lambda q: "")[name + "." + op]
+            == "ask"
+        )
+        assert (
+            permissions(Path.cwd(), name, "delegate", lambda q: "allow")[
+                name + "." + op
+            ]
+            == "allow"
+        )
+
+
+def test_separate_approval_and_plain_markdown(tmp_path: Path) -> None:
+    seen = []
+
+    def answer(q: str) -> str:
+        if q.startswith("Approve "):
+            seen.append(q.split("?")[0])
+            return "APPLY"
+        return next(
+            (
+                v
+                for k, v in {
+                    "Agent IDs": "codex",
+                    "roots": str(tmp_path),
+                    "vaults": str(tmp_path / "notes"),
+                    "Map repository": str(tmp_path / "app")
+                    if not any(x.startswith("Approve repository app") for x in seen)
+                    else "",
+                    "Related": str(tmp_path / "api"),
+                    "Specification": str(tmp_path / "spec"),
+                    "Use repository": "yes",
+                }.items()
+                if q.startswith(k)
+            ),
+            "",
+        )
+
+    result = configure(Path.cwd(), answer)
+    assert len(set(seen)) >= 8
+    assert result["permissions"]["knowledge.write"] == "allow"
+    assert result["permissions"]["knowledge.delete"] == "ask"
+    assert result["repositories"][str(tmp_path / "app")]["style"] is False
+    with pytest.raises(ValueError, match="declined"):
+        configure(Path.cwd(), lambda q: "" if q.startswith("Approve ") else answer(q))

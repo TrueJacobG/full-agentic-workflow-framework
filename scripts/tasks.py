@@ -8,10 +8,11 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 from .discovery import choose
-from .install import approved, digest, write
-from .policy import decision, protected, validate
+from .install import approved, digest, store, write
+from .policy import decision, knowledge, protected, validate
 
 MARK = "<!-- FF current task -->"
 FIELDS = [
@@ -125,6 +126,7 @@ def transition(
     busy: bool,
     operation: str,
     ask: Callable[[str], str],
+    pr: int | None = None,
 ) -> dict[str, str]:
     plan = workspace(data, repo, key, default, busy)
     name = plan["branch"]
@@ -152,10 +154,15 @@ def transition(
     if protected(folder, paths(data, "private") + paths(data, "vaults")):
         raise ValueError("Protected destination")
     base = "refs/heads/" + default
+    lookup = ""
+    if operation == "finish" and pr is not None:
+        if decision(data["permissions"], "github.view") == "block":
+            raise ValueError("PR lookup blocked")
+        lookup = f"Read GitHub PR #{pr} and "
     revision = git(repo, "rev-parse", "--verify", base).strip()
     if (
         ask(
-            f"{operation} {name} ({plan['action']}) at verified local base {revision[:10]}. Confirm idle ownership and type APPLY: "
+            f"{lookup}{operation} {name} ({plan['action']}) at verified local base {revision[:10]}. Confirm idle ownership and type APPLY: "
         )
         != "APPLY"
     ):
@@ -166,7 +173,7 @@ def transition(
     ):
         raise ValueError("Stale plan")
     if operation == "finish":
-        finish(repo, folder, name, base)
+        finish(repo, folder, name, base, pr)
     elif plan["action"] == "direct":
         git(repo, "switch", "-c", name, revision)
     else:
@@ -183,21 +190,109 @@ def marker(repo: Path, folder: Path) -> Path:
     return metadata / "ff-owner"
 
 
-def finish(repo: Path, folder: Path, name: str, base: str) -> None:
+def merged_revision(repo: Path, number: int, name: str, head: str, base: str) -> str:
+    if number <= 0:
+        raise ValueError("Invalid PR")
+    result = subprocess.run(
+        [
+            "gh",
+            "pr",
+            "view",
+            str(number),
+            "--json",
+            "state,headRefName,headRefOid,baseRefName,isCrossRepository,mergeCommit",
+        ],
+        cwd=repo,
+        env={
+            k: v
+            for k, v in os.environ.items()
+            if not k.startswith("GIT_") and k != "GH_REPO"
+        },
+        capture_output=True,
+        timeout=20,
+        check=False,
+    )
+    if result.returncode:
+        raise ValueError("PR lookup failed")
+    info = json.loads(result.stdout)
+    if (
+        not isinstance(info, dict)
+        or info.get("state") != "MERGED"
+        or info.get("isCrossRepository") is not False
+        or info.get("headRefName") != name
+        or info.get("headRefOid") != head
+        or info.get("baseRefName") != base.removeprefix("refs/heads/")
+    ):
+        raise ValueError("Unverified PR head or base")
+    merge = info.get("mergeCommit")
+    oid = merge.get("oid") if isinstance(merge, dict) else None
+    if not isinstance(oid, str) or not re.fullmatch("[0-9a-f]{40}", oid):
+        raise ValueError("Missing merge revision")
+    return oid
+
+
+def finish(
+    repo: Path, folder: Path, name: str, base: str, pr: int | None = None
+) -> None:
     owner = marker(repo, folder)
     if owner.is_symlink() or not owner.is_file() or owner.read_text() != name:
         raise ValueError("Unmanaged worktree")
+    head = git(folder, "rev-parse", "HEAD").strip()
+    merged = head if pr is None else merged_revision(repo, pr, name, head, base)
+    git(folder, "merge-base", "--is-ancestor", merged, base)
+    if (
+        git(folder, "branch", "--show-current").strip() != name
+        or git(folder, "rev-parse", "HEAD").strip() != head
+    ):
+        raise ValueError("Worktree changed")
     if git(folder, "status", "--porcelain", "--ignored", "--untracked-files=all"):
         raise ValueError("Keep checkout with local or ignored files")
-    git(folder, "merge-base", "--is-ancestor", "HEAD", base)
     git(repo, "worktree", "remove", str(folder))
 
 
-def note_path(data: dict[str, Any], index: int, key: str) -> Path:
-    if not (slug(key) or ticket(key)) or not 0 <= index < len(data["vaults"]):
+FOLDERS = ("Tasks", "Repositories", "Domains")
+
+
+def destination(data: dict[str, Any], repos: list[Path], selected: int | None) -> int:
+    if selected is not None:
+        return selected
+    normalized = []
+    for repo in repos:
+        if (
+            not repo.is_absolute()
+            or repo.resolve() != repo
+            or not any(repo.is_relative_to(r) for r in paths(data, "roots"))
+            or protected(repo, paths(data, "private") + paths(data, "vaults"))
+        ):
+            raise ValueError("Supply the primary repository path")
+        if repo.parent.name == ".worktrees":
+            repo = repo.parent.parent
+        elif (repo / ".git").is_file():
+            raise ValueError("Use the primary checkout for external worktrees")
+        normalized.append(repo)
+    mapping = data.get("repositories", {})
+    indexes = {
+        data["vaults"].index(mapping[str(repo)]["vault"])
+        if "vault" in mapping.get(str(repo), {})
+        else 0
+        for repo in normalized
+    }
+    if len(indexes) > 1:
+        raise ValueError("Confirm one vault for the task")
+    return next(iter(indexes), 0)
+
+
+def note_path(
+    data: dict[str, Any], index: int, key: str, folder: str = "Tasks"
+) -> Path:
+    if (
+        folder not in FOLDERS
+        or not (slug(key) or ticket(key))
+        or not 0 <= index < len(data["vaults"])
+    ):
         raise ValueError("Invalid task or vault")
     root = Path(data["vaults"][index]).expanduser()
-    dest = root / "Tasks" / (key + ".md")
+    dest = root / folder / (key + ".md")
     if (
         not root.is_dir()
         or dest.resolve() != dest
@@ -239,11 +334,12 @@ def note(
     expected: str,
     apply: bool,
     ask: Callable[[str], str] | None = None,
+    folder: str = "Tasks",
 ) -> str:
     validate(data)
-    dest = note_path(data, index, key)
+    dest = note_path(data, index, key, folder)
     policy = data["permissions"]
-    if decision(policy, "obsidian.read") != "allow":
+    if knowledge(policy, "read") != "allow":
         raise ValueError("Reading notes is blocked")
     if dest.exists() and (
         not dest.is_file() or dest.stat().st_size > 8000 or dest.stat().st_nlink != 1
@@ -256,16 +352,16 @@ def note(
         return digest(old)
     if digest(old) != expected:
         raise ValueError("Note changed. Reconcile before saving")
-    op = "obsidian.create" if old is None else "obsidian.write"
-    level = decision(policy, op)
+    op = "create" if old is None else "write"
+    level = knowledge(policy, op)
     if level == "block":
         raise ValueError("Note change blocked")
     text = render_note(key, fields)
     if level == "ask":
-        prompt = f"Review {op} in vault {index}, Tasks/{key}.md at {expected}. Full replacement follows.\n{text}\nType APPLY for this change only: "
+        prompt = f"Review {op} in vault {index}, {folder}/{key}.md at {expected}. Full replacement follows.\n{text}\nType APPLY for this change only: "
         if ask is None or ask(prompt) != "APPLY":
             raise ValueError("Approval declined")
-    if note(data, index, key, {}, "", False) != expected:
+    if note(data, index, key, {}, "", False, folder=folder) != expected:
         raise ValueError("Note changed during approval")
     write(dest, text)
     return digest(text)
@@ -278,47 +374,154 @@ def confirm_note(prompt: str) -> str:
         return keyboard.readline().strip()
 
 
+def managed(
+    home: Path,
+    data: dict[str, Any],
+    repo: Path,
+    key: str,
+    default: str,
+    busy: bool,
+    operation: str,
+    ask: Callable[[str], str],
+    agent: str = "",
+    owner: str = "",
+    pr: int | None = None,
+) -> dict[str, str]:
+    registry = store(home) / "sessions.json"
+    if registry.is_symlink():
+        raise ValueError("Unsafe session registry")
+    entries = json.loads(registry.read_text()) if registry.exists() else {}
+    if not isinstance(entries, dict):
+        raise TypeError("Invalid registry")
+    occupied = busy or str(repo) in entries
+    plan = workspace(data, repo, key, default, occupied)
+    path = plan["directory"]
+    for candidate, claim in entries.items():
+        if claim.get("repository") == str(repo) and claim.get("task") == key:
+            path = candidate
+            plan["directory"] = path
+            break
+    current = entries.get(path)
+    if current is not None:
+        if operation == "workspace":
+            return {
+                **plan,
+                **current,
+                "action": "occupied" if Path(path).exists() else "missing checkout",
+            }
+        if (
+            operation != "release"
+            or not owner
+            or owner != current["session"]
+            or current["task"] != key
+            or current["repository"] != str(repo)
+        ):
+            raise ValueError("Active session")
+        if ask("Confirm session ended or abandoned. Type APPLY: ") == "APPLY":
+            del entries[path]
+            write(registry, json.dumps(entries))
+        return plan
+    if operation == "release":
+        raise ValueError("No matching claim")
+    if operation == "workspace":
+        return plan
+    if operation == "finish":
+        return transition(data, repo, key, default, busy, operation, ask, pr)
+    if agent not in data["agents"]:
+        raise ValueError("Specify a selected client")
+    if operation == "claim":
+        if plan["action"] != "resume after ownership check":
+            raise ValueError("Claim only existing task branches")
+        if ask("Confirm exclusive ownership. Type APPLY: ") != "APPLY":
+            return plan
+        if plan != workspace(data, repo, key, default, occupied):
+            raise ValueError("Checkout changed")
+    elif operation == "start":
+        confirmed = False
+
+        def confirm(prompt: str) -> str:
+            nonlocal confirmed
+            reply = ask(prompt)
+            confirmed = reply == "APPLY"
+            return reply
+
+        result = transition(data, repo, key, default, occupied, operation, confirm)
+        if not confirmed:
+            return result
+        if result != plan:
+            raise ValueError("Workspace changed")
+    else:
+        raise ValueError("Unknown session operation")
+    entries[path] = {
+        "repository": str(repo),
+        "session": uuid4().hex,
+        "agent": agent,
+        "task": key,
+    }
+    write(registry, json.dumps(entries))
+    return {**plan, **entries[path]}
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=["workspace", "start", "finish", "note"])
+    parser.add_argument(
+        "action", choices=["workspace", "start", "finish", "note", "claim", "release"]
+    )
     parser.add_argument("key")
     parser.add_argument("--repo", type=Path)
     parser.add_argument("--base")
+    parser.add_argument("--pr", type=int)
+    parser.add_argument("--agent", default="")
+    parser.add_argument("--session", default="")
     parser.add_argument("--busy", action="store_true")
-    parser.add_argument("--vault", type=int, default=0)
+    parser.add_argument("--vault", type=int)
+    parser.add_argument("--folder", choices=FOLDERS, default="Tasks")
+    parser.add_argument("--related", type=Path, action="append", default=[])
     parser.add_argument("--apply-version")
     args = parser.parse_args()
-    data = approved(Path.home().resolve())
-    validate(data)
-    if args.action != "note":
-        if not args.repo or not args.base:
-            parser.error("Provide --repo and --base")
-        print(
-            json.dumps(
-                transition(
-                    data,
-                    args.repo.absolute(),
-                    args.key,
-                    args.base,
-                    args.busy,
-                    args.action,
-                    input,
-                )
-            )
-        )
-        return
     lock = os.open(Path.home(), os.O_RDONLY)
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        data = approved(Path.home().resolve())
+        validate(data)
+        if args.action != "note":
+            if not args.repo or not args.base:
+                parser.error("Provide --repo and --base")
+            print(
+                json.dumps(
+                    managed(
+                        Path.home().resolve(),
+                        data,
+                        args.repo.absolute(),
+                        args.key,
+                        args.base,
+                        args.busy,
+                        args.action,
+                        input,
+                        args.agent,
+                        args.session,
+                        args.pr,
+                    )
+                )
+            )
+            return
         print(
             note(
                 data,
-                args.vault,
+                destination(
+                    data,
+                    [
+                        p.absolute()
+                        for p in ([args.repo] if args.repo else []) + args.related
+                    ],
+                    args.vault,
+                ),
                 args.key,
                 json.load(sys.stdin) if args.apply_version else {},
                 args.apply_version or "",
                 bool(args.apply_version),
                 confirm_note,
+                args.folder,
             )
         )
     finally:
@@ -328,7 +531,7 @@ def main() -> None:
 if __name__ == "__main__":
     try:
         main()
-    except (OSError, ValueError, RuntimeError):
+    except (OSError, ValueError, RuntimeError, TypeError, subprocess.TimeoutExpired):
         sys.exit(
             "Stopped. Check the applied policy, destination, input and current revision."
         )
