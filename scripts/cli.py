@@ -372,6 +372,9 @@ def main() -> int:
             return run(repo, Path.home().resolve(), args.action, args.apply)
         finally:
             os.close(lock)
+    except KeyboardInterrupt:
+        print("\nStopped: interrupted.", file=sys.stderr)
+        return 130
     except (OSError, ValueError, TypeError, RuntimeError, EOFError) as error:
         print(
             "Stopped:",

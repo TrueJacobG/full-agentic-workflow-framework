@@ -48,6 +48,22 @@ def test_cli_detect(
     assert "CLI commands" in capsys.readouterr().out
 
 
+def test_interrupt_stops_cleanly(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from scripts.cli import main
+
+    def interrupted(*_: object) -> int:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr("sys.argv", ["ff", "verify"])
+    monkeypatch.setattr("scripts.cli.run", interrupted)
+    assert main() == 130
+    err = capsys.readouterr().err
+    assert "interrupted" in err
+    assert "Traceback" not in err
+
+
 def test_missing_profile(tmp_path: Path) -> None:
     with pytest.raises(ValueError):
         run(tmp_path, tmp_path, "install", True)
