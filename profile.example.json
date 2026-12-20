@@ -55,6 +55,6 @@
   "browser": "none",
   "repo_worktrees": {},
   "mcp_bindings": {},
-  "enforce_style": false,
+  "enforce_style": true,
   "mandatory_blocks": []
 }

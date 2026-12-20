@@ -10,12 +10,12 @@ from pathlib import Path
 from typing import Any
 
 from .commands import reads_only, shell_rule, tokenize
+from .edits import PATCH_HEADER, edits, style_violation
 from .install import approved
 from .policy import AGENTS, decision, protected, setup_file, validate
 from .project import project_ask
 
 REASON = "FF denied this action. Check the local policy and client controls."
-PATCH_HEADER = "*** Begin Patch"
 PATH_SEPARATORS = r"[=<>@\s()`;&|]+"
 READ_TOOL = re.compile(r"(?:^|_)(?:read|view|list|search|grep|glob|find|ls)(?:_|$)")
 WRITE_TOOL = re.compile(r"write|edit|patch|delete|create|update|replace|move|remove")
@@ -104,45 +104,6 @@ def inputs(event: dict[str, Any]) -> tuple[str, dict[str, Any]]:
     }
 
 
-def source_violation(path: str, content: str) -> bool:
-    if not path.endswith((".ts", ".tsx", ".js", ".jsx", ".mjs", ".mts")):
-        return False
-    if re.search(
-        r"eslint-disable|@ts-(?:ignore|nocheck)|^\s*//(?!\s*(TODO:|/ <reference|@ts-expect-error))",
-        content,
-        re.MULTILINE,
-    ):
-        return True
-    if not path.endswith((".ts", ".tsx", ".mts")):
-        return False
-    for line in content.splitlines():
-        if line.strip().startswith(("import ", "export {")):
-            continue
-        if re.search(r"\benum\s+\w|\bas\s+(?!const\b)[A-Za-z_]", line):
-            return True
-    return False
-
-
-def edits(args: dict[str, Any], command: str) -> list[tuple[str, str]]:
-    if PATCH_HEADER in command:
-        files = []
-        for block in re.split(
-            r"^\*\*\* (?:Update File|Add File|Delete File|Move to): ",
-            command,
-            flags=re.MULTILINE,
-        )[1:]:
-            path, *lines = block.splitlines()
-            files.append(
-                (path, "\n".join(line[1:] for line in lines if line.startswith("+")))
-            )
-        if not files:
-            raise ValueError("Unknown patch")
-        return files
-    path = args.get("file_path", args.get("path", args.get("targetfile", "")))
-    content = args.get("new_string", args.get("content", args.get("codecontent", "")))
-    return [(str(path), str(content))] if path else []
-
-
 def evaluate(
     agent: str,
     event: dict[str, Any],
@@ -209,13 +170,16 @@ def inspect_event(
     if tool == "apply_patch" and PATCH_HEADER not in command:
         return deny(agent)
     writes = bool(WRITE_TOOL.search(tool)) or not READ_TOOL.search(tool)
-    for path, content in edits(args, command):
-        style = (
-            writes and profile.get("enforce_style") and source_violation(path, content)
+    for edit in edits(tool, args, command):
+        target = expand(edit.path, scope.base, scope.home)
+        style_denied = (
+            writes
+            and profile.get("enforce_style", True)
+            and style_violation(edit, target)
         )
-        if scope.forbids(path, writes) or style:
+        if scope.forbids(edit.path, writes) or style_denied:
             return deny(agent)
-        if writes and project_ask(expand(path, scope.base, scope.home)):
+        if writes and project_ask(target):
             level = "ask"
     if not command.startswith(PATCH_HEADER):
         shell = shell_rule(
