@@ -4,8 +4,8 @@ These examples target local macOS CLIs. Each client starts a command before a to
 
 ## Before registration
 
-1. Apply the approved FF profile first. Keep the FF checkout and applied policy under trusted ownership. A change to the Python files can change hook behavior without changing the registered command.
-2. Replace `/absolute/python3` with a trusted Python 3.11+ interpreter and `/absolute/ff` with the checkout path. Keep the single quotes around both paths. For paths containing a single quote, use shell-safe quoting before encoding the command as JSON.
+1. Apply the approved FF profile first. Keep the FF checkout and applied policy under trusted ownership. Managed registrations point to a revision under ~/.ff-backups/guards. The installer copies only guard runtime sources. Each update requires approval. Use the rollback command in README.md to restore the previous managed guard code.
+2. Replace `/absolute/python3` with a trusted Python 3.11+ interpreter and `/approved/snapshot/hook.py` with the approved launcher. For manual integration run `python3 -m scripts.cli freeze` from FF to preview the revision and repeat with `--apply` for the exact path. This writes only the snapshot. Record the previous launcher to reverse a manual update. Replace any legacy checkout references before relying on isolation. Keep the single quotes around both paths. For paths containing a single quote, use shell-safe quoting before encoding the command as JSON.
 3. Review the exact command and destination with the user. Record the reverse action in the private ledger. If settings contain credentials, have the user make the change through the client. Never copy those settings into FF.
 4. The snippets show complete **new** files. For an existing file, add just the new entry alongside the current hooks. Preserve organization policy, unrelated settings and existing matchers. Stop on a naming conflict or duplicate registration.
 
@@ -14,7 +14,7 @@ These examples target local macOS CLIs. Each client starts a command before a to
 Add one group to `hooks.PreToolUse` in `~/.claude/settings.json`. Check [hook configuration and decision control](https://code.claude.com/docs/en/hooks) for the installed version.
 
 ```json
-{"hooks":{"PreToolUse":[{"matcher":".*","hooks":[{"type":"command","command":"'/absolute/python3' -I '/absolute/ff/hook.py' claude"}]}]}}
+{"hooks":{"PreToolUse":[{"matcher":".*","hooks":[{"type":"command","command":"'/absolute/python3' -I -B '/approved/snapshot/hook.py' claude"}]}]}}
 ```
 
 - Input `{"cwd":"/workspace","tool_name":"Bash","tool_input":{"command":"git status"}}`
@@ -28,7 +28,7 @@ Check interactive prompting in the intended permission mode. Retain native deny 
 Use `$CODEX_HOME/hooks.json`, normally `~/.codex/hooks.json`. Check for an existing inline registration before adding a standalone file. Open `/hooks` and review the exact command after setup or a change. Codex skips untrusted definitions. [Hook trust, tool coverage and output](https://developers.openai.com/codex/hooks/)
 
 ```json
-{"hooks":{"PreToolUse":[{"matcher":".*","hooks":[{"type":"command","command":"'/absolute/python3' -I '/absolute/ff/hook.py' codex"}]}]}}
+{"hooks":{"PreToolUse":[{"matcher":".*","hooks":[{"type":"command","command":"'/absolute/python3' -I -B '/approved/snapshot/hook.py' codex"}]}]}}
 ```
 
 - Input `{"cwd":"/workspace","tool_name":"Bash","tool_input":{"command":"git status"}}`
@@ -42,7 +42,7 @@ Codex also sends patch text in `tool_input.command` for `apply_patch`. Treat thi
 Add a uniquely named top-level group to `~/.gemini/config/hooks.json`. This is the [native Antigravity format](https://antigravity.google/docs/hooks/?tab=cli). A user or workspace hook that crashes or times out can leave the action available.
 
 ```json
-{"ff":{"enabled":true,"PreToolUse":[{"matcher":".*","hooks":[{"command":"'/absolute/python3' -I '/absolute/ff/hook.py' agy"}]}]}}
+{"ff":{"enabled":true,"PreToolUse":[{"matcher":".*","hooks":[{"command":"'/absolute/python3' -I -B '/approved/snapshot/hook.py' agy"}]}]}}
 ```
 
 - Input `{"cwd":"/workspace","hookEventName":"PreToolUse","toolCall":{"name":"run_command","args":{"CommandLine":"git status"}}}`
@@ -54,7 +54,7 @@ Add a uniquely named top-level group to `~/.gemini/config/hooks.json`. This is t
 Create `~/.copilot/hooks/ff.json` in the default configuration root. Keep the lowercase initial letter in `preToolUse`. Switching to `PreToolUse` changes the payload format. [Copilot CLI hook reference](https://docs.github.com/en/copilot/reference/hooks-reference)
 
 ```json
-{"version":1,"hooks":{"preToolUse":[{"type":"command","bash":"'/absolute/python3' -I '/absolute/ff/hook.py' copilot"}]}}
+{"version":1,"hooks":{"preToolUse":[{"type":"command","bash":"'/absolute/python3' -I -B '/approved/snapshot/hook.py' copilot"}]}}
 ```
 
 - Input `{"cwd":"/workspace","toolName":"bash","toolArgs":"{\"command\":\"git status\"}"}`. Handle a parsed argument object as well.

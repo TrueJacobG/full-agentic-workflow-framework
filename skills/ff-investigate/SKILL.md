@@ -8,3 +8,7 @@ Stay read-only. Verify the affected version, branch, environment and last known 
 Trace callers and downstream effects. Change one variable in a disposable reproduction. Compare against a baseline twice for noisy performance signals. Search sibling paths for the same mechanism. If the symptom disappears before deployment, distinguish measured savings from unproven causality. For an incident identify current impact, containment and escalation owner before continuing.
 
 Report observed behavior, evidence, cause or uncertainty, impact, lasting fix, proposed regression check and necessary manual steps. Ask before entering implementation unless already covered by approval.
+
+For intermittent failures separate observations, hypotheses and missing evidence. Record the last occurrence, frequency, environment and what changed between a failing and healthy run. Repeat the same interaction under comparable conditions and change one variable at a time. If the symptom disappears, say “not reproduced” and explain what would distinguish the leading hypotheses. Offer a narrow, reversible diagnostic with a removal point. Get approval before adding instrumentation. Avoid speculative fixes and never claim recovery proves causality.
+
+After two failed attempts at the same approach, stop. Describe the attempts and the unexpected result in two sentences. Ask the user for the missing observation, constraint or context that would change the next attempt.

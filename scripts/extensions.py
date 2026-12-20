@@ -8,15 +8,16 @@ import tempfile
 from pathlib import Path
 
 from .policy import HOOKS
+from .runtime import directory, revision
 
 
-def registrations(repo: Path, home: Path, agents: list[str]) -> dict[Path, str]:
+def registrations(
+    repo: Path, home: Path, agents: list[str], key: str = ""
+) -> dict[Path, str]:
     result = {}
     for agent in agents:
-        launcher = repo / "hook.py"
-        if launcher.resolve() != launcher or not launcher.is_file():
-            raise ValueError("Missing trusted hook launcher")
-        command = shlex.join([sys.executable, "-I", str(launcher), agent])
+        launcher = directory(home, key or revision(repo)) / "hook.py"
+        command = shlex.join([sys.executable, "-I", "-B", str(launcher), agent])
         group = {"matcher": ".*", "hooks": [{"type": "command", "command": command}]}
         config: dict[str, object] = {"hooks": {"PreToolUse": [group]}}
         if agent == "copilot":

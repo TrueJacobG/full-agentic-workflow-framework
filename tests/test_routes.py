@@ -10,6 +10,7 @@ from scripts.cli import render
     "name",
     [
         "writing",
+        "improve",
         "design",
         "investigate",
         "plan",

@@ -32,7 +32,7 @@ python3 -m scripts.cli configure --apply
 | Python handles | Your agent guides you through |
 | --- | --- |
 | Finding repositories without reading source bodies | Learning how each codebase is structured and tested |
-| Previewing instructions, 18 optional FF skills and new hook files | Choosing among 28 integrations, resolving conflicts and verifying native permissions |
+| Previewing instructions, 19 optional FF skills and new hook files | Choosing among 28 integrations, resolving conflicts and verifying native permissions |
 | Backing up managed files and checking for drift | Verifying fresh sessions and recovering manual settings |
 
 The installer uses the Python standard library. Selecting a service doesn't connect an account. Test real restrictions in each client before using it for work.
@@ -57,7 +57,7 @@ The installer uses the Python standard library. Selecting a service doesn't conn
 | Continue a task | Recheck the latest private note against current sources |
 | Audit this module | Prioritize findings, then offer a PR or a specification with tasks |
 
-Use [ff-design](skills/ff-design/SKILL.md) for visual critique and [ff-writing](skills/ff-writing/SKILL.md) for prose. These are separate unslop passes. Use ff-help for levels and controls, ff-personalize for local extensions, ff-memory for current notes and ff-audit for focused reviews. No daemon, scheduled local scan or usage telemetry.
+Use [ff-design](skills/ff-design/SKILL.md) for visual critique and [ff-writing](skills/ff-writing/SKILL.md) for prose. These are separate unslop passes. Ask [ff-improve](skills/ff-improve/SKILL.md) to turn repeated corrections into a proposed preference. Changes require approval. Use ff-help for levels and controls, ff-personalize for local extensions, ff-memory for current notes and ff-audit for focused reviews. No daemon, scheduled local scan or usage telemetry.
 
 ## Commands and private state
 
@@ -86,14 +86,32 @@ The preview lists paths, operations and changes to the applied policy. Declining
 
 Integrate preserves existing regular instruction text and refuses collisions with skills or links. Resolve conflicts first. Replace can replace selected symlinks without reading their targets. Backups preserve the link itself. Keep its original target. Changes to managed files outside FF stop automatic updates. Deselecting a client or skill proposes restoring its original files. Doctor checks file drift, availability and pending changes. Use ff-doctor for the broader guided checks.
 
+## Work readiness
+
+Configure delivery operations independently. Work defaults to human delivery. Record mandatory employer blocks during setup. Resolve editable conflicts individually. Always apply stricter instructions from the current task.
+
+Restart the clients after installation. Run the harmless checks in the [verification guide](security/README.md#verify-work-controls). An operator records each result privately. A missing client, failed check or stale confirmation keeps work mode unready. Personal mode reports verification gaps as warnings.
+
+```sh
+python3 -m scripts.cli verify --apply
+python3 -m scripts.cli doctor
+```
+
 ## Updates and recovery
 
-Review incoming changes before updating a checkout used by hooks. Use ff-update to review pinned sources and approvals. Weekly GitHub workflows propose revisions only when repository permissions permit automated PRs. Never enable extra permissions silently.
+Managed hooks run an approved snapshot outside the checkout. Other framework content, including guidance read directly from the checkout, can change on pull. Review incoming changes first. Use ff-update to review pinned sources and approvals. Weekly GitHub workflows propose revisions only when repository permissions permit automated PRs. Never enable extra permissions silently.
 
 ```sh
 git pull --ff-only
 python3 -m scripts.cli update
 python3 -m scripts.cli update --apply
+```
+
+For a guard regression preview and approve a return to the previous managed guard revision. This retains current permissions and leaves skills and workflow files alone. Restart, renew client trust where needed and verify again. The next update will propose the checkout version again.
+
+```sh
+python3 -m scripts.cli rollback
+python3 -m scripts.cli rollback --apply
 ```
 
 Original managed files live under ~/.ff-backups/original/ by installation ID with relative paths. Updates retain the five most recent managed snapshots. A symlink backup starts with a NUL and symlink descriptor. Preserve state.json. Managed files are private. Restoration preserves original regular file permissions. Writes use temporary files with best-effort rollback on I/O errors. After an interruption inspect backups and the affected paths before retrying.

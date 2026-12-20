@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Any
 
 from .extensions import selected
-from .policy import AGENTS, decision, validate
+from .policy import AGENTS, DELIVERY, decision, validate
 from .standards import catalog
 
 Ask = Callable[[str], str]
@@ -54,6 +54,24 @@ def permissions(repo: Path, key: str, preset: str, ask: Ask) -> dict[str, str]:
 def check_choices(repo: Path, data: dict[str, Any]) -> None:
     if data["packs"] and set(data["packs"]) - packs(repo).keys():
         raise ValueError("Unknown pack. Register private tools through ff-personalize.")
+    mandatory = set(data.get("mandatory_blocks", []))
+    if mandatory:
+        supported = set(DELIVERY) | {
+            "git",
+            "github",
+            "dependencies",
+            "dependencies.restore",
+            "dependencies.add",
+            "production",
+            "secrets",
+        }
+        for name, (_, reads, writes, _, _) in packs(repo).items():
+            supported.add(name)
+            supported.update(name + "." + op for op in (reads + " " + writes).split())
+        if mandatory - supported:
+            raise ValueError(
+                "Unknown mandatory block. Use a delivery ID or catalog operation."
+            )
     requested = set(data["standards"]) - {"recommended"}
     if requested:
         ids = catalog(repo)
@@ -100,6 +118,45 @@ def connections(repo: Path, data: dict[str, Any]) -> dict[str, Any]:
     return result
 
 
+def delivery(data: dict[str, Any], ask: Ask) -> None:
+    work = data["environment"] == "work"
+    policy = data["permissions"]
+    if work:
+        answer = ask(
+            "Mandatory employer blocks (comma-separated policy IDs, e.g. git.commit,git.push): "
+        )
+        data["mandatory_blocks"] = [
+            key.strip() for key in answer.split(",") if key.strip()
+        ]
+        for key in data["mandatory_blocks"]:
+            print("Mandatory block", key)
+            policy[key] = "block"
+    custom = ask("Delivery: defaults or custom? [defaults] ") or "defaults"
+    if custom not in {"defaults", "custom"}:
+        raise ValueError("Unknown delivery choice")
+    for key in DELIVERY:
+        if (
+            key in data["mandatory_blocks"]
+            or policy.get(key.partition(".")[0]) == "block"
+        ):
+            continue
+        prior = policy.get(key)
+        default = "block" if work else prior or "ask"
+        if key.startswith("github.") and prior and prior != default:
+            default = (
+                ask(
+                    f"Conflict: {key} pack requests {prior}, work defaults to block. Choose block/ask/allow [block] "
+                )
+                or "block"
+            )
+        elif custom == "custom":
+            default = ask(f"{key} allow/ask/block [{default}] ") or default
+        policy[key] = default
+    if policy.get("github.push") != "block" and decision(policy, "git.push") == "block":
+        print("git.push block also prohibits github.push")
+        policy["github.push"] = "block"
+
+
 def configure(repo: Path, ask: Ask) -> dict[str, Any]:
     data: dict[str, Any] = json.loads((repo / "profile.example.json").read_text())
     env = ask("Environment [personal/work] ") or "personal"
@@ -140,19 +197,7 @@ def configure(repo: Path, ask: Ask) -> dict[str, Any]:
                 ask,
             )
         )
-    if env == "work":
-        data["permissions"].update(
-            dict.fromkeys(
-                [
-                    "git.commit",
-                    "git.push",
-                    "github.merge",
-                    "github.create",
-                    "github.push",
-                ],
-                "block",
-            )
-        )
+    delivery(data, ask)
     data["hooks"] = list(
         filter(
             None,
