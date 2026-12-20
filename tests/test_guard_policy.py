@@ -655,7 +655,7 @@ def test_repository_style_exceptions(repo: Path, home: Path) -> None:
     ],
 )
 def test_knowledge_routes(
-    repo: Path, home: Path, tool: str, args: dict, expected: str
+    repo: Path, home: Path, tool: str, args: dict[str, Any], expected: str
 ) -> None:
     data = profile()
     data.update(vaults=[str(repo / "notes")], packs=["obsidian"])
@@ -697,7 +697,7 @@ def test_knowledge_routes(
     ],
 )
 def test_knowledge_limits_on_moves_and_named_cli(
-    repo: Path, home: Path, tool: str, args: dict
+    repo: Path, home: Path, tool: str, args: dict[str, Any]
 ) -> None:
     data = profile()
     (repo / "notes").mkdir()
