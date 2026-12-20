@@ -8,7 +8,8 @@ Use a Python 3.11 or newer environment with the pinned development tools. They a
 
 ```sh
 python3 -m venv .venv
-.venv/bin/python -m pip install --require-hashes -r requirements-dev.txt
+source .venv/bin/activate
+python -m pip install --require-hashes -r requirements-dev.txt
 ```
 
 ## Checks
@@ -19,7 +20,7 @@ Run these before you open a pull request. CI runs the same commands on Python 3.
 ruff format --check .
 ruff check .
 mypy scripts hook.py tests
-python3 -m pytest --cov
+python -m pytest --cov
 ```
 
 Tests use temporary homes and synthetic repositories. Never run a real installation to test a change. Add a failing test first, at the behavior a user sees, and keep coverage of changed logic at or above 85%.
