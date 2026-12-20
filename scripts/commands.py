@@ -44,7 +44,7 @@ REMOTE_CHANGES = (
     ["set-branches"],
 )
 GIT_MESSAGES = {"commit", "merge"}
-GH_MESSAGES = (["pr", "create"], ["pr", "edit"], ["pr", "merge"])
+GH_MESSAGES = {"create", "edit", "merge"}
 END = ""
 CHAIN_SEPARATORS = {"&&", ";", END}
 OPAQUE_WORDS = {
@@ -698,22 +698,21 @@ def action(tokens: list[str], shell: Shell) -> str:
     return "allow"
 
 
-def writes_message(part: list[str], shell: Shell) -> bool:
+def writes_message(part: list[str]) -> bool:
     for i, word in enumerate(part):
         name = Path(word).name
-        args = part[i + 1 :]
+        words = set(part[i + 1 :])
         if name == "gh":
-            return args[:2] in GH_MESSAGES
+            return "pr" in words and bool(GH_MESSAGES & words)
         if name == "git":
-            parsed = git_options(args, shell.cwd)
-            return bool(parsed and parsed[0] and parsed[0][0] in GIT_MESSAGES)
+            return bool(GIT_MESSAGES & words)
     return False
 
 
 def attribution_rule(part: list[str], shell: Shell) -> str:
-    if not writes_message(part, shell) or not any(
-        AI_ATTRIBUTION.search(word) for word in part
-    ):
+    if not writes_message(part):
+        return "allow"
+    if not any(AI_ATTRIBUTION.search(word) for word in part):
         return "allow"
     return opt_in(shell.policy, "git.ai_attribution")
 

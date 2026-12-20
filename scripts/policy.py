@@ -25,10 +25,17 @@ AGENTS = {
     "copilot": ".copilot/copilot-instructions.md",
     "agy": ".gemini/GEMINI.md",
 }
-AI_NAMES = "claude|anthropic|copilot|codex|openai|chatgpt|gemini|cursor|aider|devin"
+TRAILER_TOOLS = (
+    r"@anthropic\.com|@openai\.com|@cursor\.com|aider\.chat|devin-ai"
+    r"|\bclaude (?:code|opus|sonnet|haiku|fable|\d)|\b(?:copilot|codex|chatgpt)\b"
+    r"|\bgemini (?:cli|code assist|\d)|\bcursor agent\b"
+)
+FOOTER_TOOLS = (
+    r"claude code|claude\.ai/code|codex|copilot|gemini cli|cursor|chatgpt|aider|devin"
+)
 AI_ATTRIBUTION = re.compile(
-    rf"co-authored-by:[^\n;]*(?:{AI_NAMES})"
-    r"|generated (?:with|by)\s+\[?(?:claude|codex|copilot|gemini|cursor|chatgpt)"
+    rf"co-authored-by\s*[:=][^\n;]{{0,200}}?(?:{TRAILER_TOOLS})"
+    rf"|(?:generated|created|made|written)\s+(?:with|by)\s+\[?(?:{FOOTER_TOOLS})(?![\w-])"
     r"|🤖\s*generated",
     re.IGNORECASE,
 )

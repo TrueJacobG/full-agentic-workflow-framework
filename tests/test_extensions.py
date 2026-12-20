@@ -219,7 +219,7 @@ def test_legacy_snapshot_requires_exact_original_contents(
     ["", "knowledge.read", "git.chain", "git.stage_all", "git.ai_attribution"],
 )
 def test_upgrading_old_install_and_matching_rollback(
-    tmp_path: Path, new_controls: str
+    tmp_path: Path, new_controls: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
     import shutil
 
@@ -269,3 +269,6 @@ def test_upgrading_old_install_and_matching_rollback(
     else:
         assert run(root, home, "rollback", True, lambda q: "APPLY") == 0
         assert snapshot_data(home)["guard"] == key
+        out = capsys.readouterr().out
+        assert "does not enforce" in out
+        assert "git.ai_attribution" in out

@@ -6,21 +6,43 @@ from collections.abc import Mapping, Sequence
 
 from .policy import AI_ATTRIBUTION
 
-FIELD = "\x1f"
-RECORD = "\x1e"
-
 
 def commit_messages(revisions: str) -> list[tuple[str, str]]:
     out = subprocess.run(
-        ["git", "log", f"--format=%h{FIELD}%B{RECORD}", revisions],
+        ["git", "log", "-z", "--format=%h%n%B", "--end-of-options", revisions],
         check=True,
         capture_output=True,
         text=True,
     ).stdout
-    records = (r.strip("\n") for r in out.split(RECORD))
+    records = (record.partition("\n") for record in out.split("\0") if record)
+    return [(short, body) for short, _, body in records]
+
+
+def valid_range(value: str) -> bool:
+    base, dots, head = value.partition("..")
+    return bool(dots and base and head) and not (
+        base.startswith("-") or head.startswith("-")
+    )
+
+
+def usage_error(args: argparse.Namespace, values: Mapping[str, str]) -> bool:
+    if not (args.range or args.env):
+        return True
+    if args.range and not valid_range(args.range):
+        return True
+    return bool(set(args.env) - set(values))
+
+
+def range_findings(revisions: str) -> list[str]:
     return [
-        (short, body) for short, _, body in (r.partition(FIELD) for r in records if r)
+        f"commit {short}"
+        for short, body in commit_messages(revisions)
+        if AI_ATTRIBUTION.search(body)
     ]
+
+
+def text_findings(names: Sequence[str], values: Mapping[str, str]) -> list[str]:
+    return [f"text {name}" for name in names if AI_ATTRIBUTION.search(values[name])]
 
 
 def main(
@@ -31,21 +53,15 @@ def main(
     parser.add_argument("--env", action="append", default=[])
     args = parser.parse_args(argv)
     values = os.environ if env is None else env
-    findings = []
-    if args.range:
-        try:
-            messages = commit_messages(args.range)
-        except (subprocess.CalledProcessError, OSError):
-            print("Cannot read the revision range", file=sys.stderr)
-            return 2
-        findings += [
-            f"commit {h}" for h, body in messages if AI_ATTRIBUTION.search(body)
-        ]
-    findings += [
-        f"text {name}"
-        for name in args.env
-        if AI_ATTRIBUTION.search(values.get(name, ""))
-    ]
+    if usage_error(args, values):
+        print("Give a range BASE..HEAD or names of set variables", file=sys.stderr)
+        return 2
+    try:
+        findings = range_findings(args.range) if args.range else []
+    except (subprocess.CalledProcessError, OSError):
+        print("Cannot read the revision range", file=sys.stderr)
+        return 2
+    findings += text_findings(args.env, values)
     for finding in findings:
         print(finding)
     return 1 if findings else 0

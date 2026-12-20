@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts.policy import decision, protected, setup_file, validate
+from scripts.policy import AI_ATTRIBUTION, decision, protected, setup_file, validate
 
 
 def test_secret_paths(tmp_path: Path) -> None:
@@ -56,11 +56,16 @@ def test_given_ai_attribution_mandatory_block_when_validating_then_accepted() ->
     validate(data)
 
 
-def test_given_unknown_git_control_in_mandatory_blocks_when_validating_then_rejected() -> (
-    None
-):
+def test_given_unknown_git_control_when_mandatory_then_rejected() -> None:
     data = json.loads(Path("profile.example.json").read_text())
     data["permissions"]["git.ai_credit"] = "block"
     data["mandatory_blocks"] = ["git.ai_credit"]
     with pytest.raises(ValueError):
         validate(data)
+
+
+def test_given_long_repeated_prefix_when_matching_attribution_then_returns_none() -> (
+    None
+):
+    text = "co-authored-by:" * 20000
+    assert AI_ATTRIBUTION.search(text) is None

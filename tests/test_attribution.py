@@ -10,7 +10,12 @@ FOOTER = "🤖 Generated with [Claude Code](https://claude.com/claude-code)"
 
 
 def commit(repo: Path, message: str) -> str:
-    identity = ["-c", "user.name=Test", "-c", "user.email=test@example.com"]
+    identity = [
+        *("-c", "user.name=Test"),
+        *("-c", "user.email=test@example.com"),
+        *("-c", "commit.gpgsign=false"),
+        *("-c", "core.hooksPath=/dev/null"),
+    ]
     subprocess.run(
         ["git", *identity, "commit", "-q", "--allow-empty", "-m", message],
         cwd=repo,
@@ -75,14 +80,43 @@ def test_given_ai_footer_in_environment_text_when_scanning_then_fails_naming_var
     assert "Claude" not in out
 
 
-def test_given_clean_or_missing_environment_text_when_scanning_then_passes(
-    repo: Path,
-) -> None:
-    env = {"PR_BODY": "Explain how Claude Code settings work."}
+def test_given_clean_environment_text_when_scanning_then_passes(repo: Path) -> None:
+    env = {"PR_BODY": "Explain how Claude Code settings work.", "PR_TITLE": ""}
     assert main(["--env", "PR_BODY", "--env", "PR_TITLE"], env) == 0
 
 
-def test_given_unknown_revision_when_scanning_range_then_reports_usage_error(
+def test_given_record_separator_in_message_when_scanning_then_trailer_still_found(
     repo: Path,
 ) -> None:
-    assert main(["--range", "missing..HEAD"], {}) == 2
+    commit(repo, f"feat: one\x1e\n\n{TRAILER}")
+    assert main(["--range", "base..HEAD"], {}) == 1
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["--range", "missing..HEAD"],
+        ["--range", "base"],
+        ["--range", "..HEAD"],
+        ["--range", "base.."],
+        ["--range=--output=leak.txt..HEAD"],
+        ["--range", "base..--output=leak.txt"],
+        ["--env", "PR_BODY"],
+        [],
+    ],
+    ids=[
+        "unknown-revision",
+        "no-dots",
+        "empty-base",
+        "empty-head",
+        "option-as-base",
+        "option-as-head",
+        "unknown-variable",
+        "no-arguments",
+    ],
+)
+def test_given_unusable_input_when_scanning_then_reports_usage_error(
+    argv: list[str], repo: Path
+) -> None:
+    assert main(argv, {}) == 2
+    assert not (repo / "leak.txt").exists()
