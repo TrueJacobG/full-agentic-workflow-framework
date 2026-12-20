@@ -282,9 +282,10 @@ def test_tool_block_wins_over_confirmation() -> None:
 
 def test_repo_owned_style_and_nested_paths() -> None:
     data = json.loads(Path("profile.example.json").read_text())
-    assert not evaluate(
-        "claude", {"tool_input": {"path": "x.ts", "content": "enum Type {}"}}, data
-    )
+    event = {"tool_input": {"path": "x.ts", "content": "enum Type {}"}}
+    assert evaluate("claude", event, data)
+    data["enforce_style"] = False
+    assert not evaluate("claude", event, data)
     assert evaluate("claude", {"tool_input": {"edits": [{"path": ".env"}]}}, data)
 
 

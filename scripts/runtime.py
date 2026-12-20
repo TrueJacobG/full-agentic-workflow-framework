@@ -11,8 +11,10 @@ FILES = (
     "scripts/guard.py",
     "scripts/install.py",
     "scripts/commands.py",
+    "scripts/edits.py",
     "scripts/policy.py",
     "scripts/project.py",
+    "scripts/source.py",
 )
 
 
