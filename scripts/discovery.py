@@ -68,9 +68,7 @@ SIGNALS = {
 }
 
 
-def standard(name: str) -> str:
-    if name in MANIFESTS or name in CONFIGS:
-        return MANIFESTS.get(name) or CONFIGS[name]
+def config_tool(name: str) -> str:
     tool, sep, _ = name.partition(".config.")
     if sep and tool in {
         "cypress",
@@ -83,6 +81,15 @@ def standard(name: str) -> str:
         "drizzle",
     }:
         return "nextjs" if tool == "next" else tool
+    return ""
+
+
+def standard(name: str) -> str:
+    if name in MANIFESTS or name in CONFIGS:
+        return MANIFESTS.get(name) or CONFIGS[name]
+    tool = config_tool(name)
+    if tool:
+        return tool
     suffix = Path(name).suffix
     return LANG.get(suffix) or {
         ".vue": "vue",
@@ -147,16 +154,8 @@ def survey(roots: list[Path], private: list[Path]) -> dict[str, dict[str, Any]]:
                 visible.append(name)
                 if (
                     name in SIGNALS
-                    or (".config." in name and standard(name))
-                    or name.startswith(
-                        (
-                            "vite.config.",
-                            "eslint.config.",
-                            "prettier.config.",
-                            "cypress.config.",
-                            "playwright.config.",
-                        )
-                    )
+                    or config_tool(name)
+                    or name.startswith(("eslint.config.", "prettier.config."))
                 ):
                     signal = str(file.relative_to(repo))
                     info = file.stat(follow_symlinks=False)

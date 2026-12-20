@@ -28,12 +28,15 @@ def catalog(root: Path) -> dict[str, str]:
     return entries
 
 
-def infer(file: Path, available: list[str]) -> list[str]:
+def infer(file: Path, available: list[str], use: list[str]) -> list[str]:
     primary = standard(file.name)
     selected = [primary] if primary else []
     if ".config." in file.name:
         return selected
-    if ".cy." in file.name or "cypress" in file.parts and "cypress" in available:
+    confirmed = {"vitest", "jest", "cypress", "playwright"}.intersection(use)
+    if not confirmed and (
+        ".cy." in file.name or "cypress" in file.parts and "cypress" in available
+    ):
         selected.append("cypress")
     elif primary and (
         set(file.parts) & {"tests", "test", "__tests__", "spec"}
@@ -42,7 +45,12 @@ def infer(file: Path, available: list[str]) -> list[str]:
     ):
         selected.append("testing")
         runners = {"jest", "vitest"} & set(available)
-        if primary in {"javascript", "typescript"} and len(runners) == 1:
+        if (
+            primary in {"javascript", "typescript"}
+            and len(runners) == 1
+            and not confirmed
+            and not {"playwright", "cypress"}.intersection(available)
+        ):
             selected.extend(runners)
     return selected
 
@@ -81,7 +89,7 @@ def guides(
     available: list[str] = next(
         (modules[str(p)] for p in file.parents if str(p) in modules), []
     )
-    selected = dict.fromkeys(infer(file, available) + use)
+    selected = dict.fromkeys(infer(file, available, use) + use)
     enabled = data["standards"]
     return [
         "standards/" + entries[key]

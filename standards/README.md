@@ -26,6 +26,6 @@ standards/java/spring-boot.md
 standards/shared/api.md
 ```
 
-For tests, select the actual runner, such as `--use junit`. For a Cypress spec ending in `.cy.ts`, language and Cypress are automatic. A unit test in a module with one detected Jest or Vitest config picks that runner. When both are present, verify the runner for the file and pass it explicitly. For a spreadsheet script add `--use excel`. Use `--use general` for cross-cutting design choices.
+For tests, select the actual runner, such as `--use junit`. For a Cypress spec ending in `.cy.ts`, language and Cypress are automatic. A unit test in a module with one detected Jest or Vitest config picks that runner. When multiple runners are detected, including browser runners, verify the runner for the file and pass it explicitly. An explicit runner overrides guesses. For a spreadsheet script add `--use excel`. Use `--use general` for cross-cutting design choices.
 
 Read only the returned files, once per task. Union the paths for distinct kinds of changes. Skip repeats, unrelated modules and tools present only in neighboring code. No output means no matching enabled guide. On a command error check scope, inventory and the applied profile. Never load the whole tree as a fallback.

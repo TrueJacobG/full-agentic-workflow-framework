@@ -219,3 +219,26 @@ def test_command_uses_applied_choices(
     inventory.symlink_to(tmp_path / "outside")
     with pytest.raises(ValueError, match="Redirected"):
         standards.main()
+
+
+def test_mixed_runners(tmp_path: Path) -> None:
+    from scripts.discovery import survey
+    from scripts.standards import guides
+
+    data = json.loads(Path("profile.example.json").read_text())
+    data["roots"] = [str(tmp_path)]
+    (tmp_path / ".git").mkdir()
+    for name in ("vitest.config.ts", "playwright.config.ts", "unknown.config.ts"):
+        (tmp_path / name).touch()
+    inventory = survey([tmp_path], [])
+    target = Path("e2e/cart.spec.ts")
+    assert guides(ROOT, data, inventory, tmp_path, target, ["playwright"]) == [
+        "standards/typescript/language.md",
+        "standards/shared/testing.md",
+        "standards/typescript/playwright.md",
+    ]
+    assert guides(ROOT, data, inventory, tmp_path, target, []) == [
+        "standards/typescript/language.md",
+        "standards/shared/testing.md",
+    ]
+    assert "unknown.config.ts" not in inventory[str(tmp_path)]["signals"]
