@@ -12,6 +12,12 @@ The hook checks direct path tokens in common request formats, selected Git verbs
 
 Deny .env variants, credentials, signing files and private directories by default. Allow .env.example unless its parent is protected. Add only individual verified safe .env.* paths to exceptions, never a secret root. Include vault exclusions in every indexer and permission boundary. Never open a credential store to check connectivity. Skip any config that mixes secrets with settings. Verify access via redacted client status.
 
+The hook names credential locations instead of whole folders. Anywhere on disk and in any letter case it protects .ssh, .aws, .gnupg, .kube, .wrangler and .expo, key and certificate files, .git/hooks, service account files and .netrc, .pypirc and .git-credentials. Under the home directory it also protects Keychains, .config/gcloud, .config/neon, .config/gh, .docker/config.json, .npmrc, the client login files and ~/.ff-backups. Skills, standards and client settings stay readable. A word such as token in a file name or command is not a reason to deny.
+
+Edits to client instruction, hook and settings files, ~/.agents/AGENTS.md, configs and hooks, and .git/config are denied on every client, including writes through the shell, symlinks and patches, so change them yourself. A shell command counts as a read only when every part starts with a reader such as cat, grep, rg, head, jq or git log.
+
+The hook also denies changes to core.hooksPath and other config keys that run programs, HUSKY=0, GIT_DIR, GIT_WORK_TREE and GIT_CONFIG variables on commit or push, git options that run a program, combined short forms of the no-verify flag, unreadable patches, and lint directives written through the shell. Searching for them with grep or rg is allowed. Edit rules under permissions.ask in a project's .claude/settings.json ask on Claude, Copilot and Antigravity and deny on Codex.
+
 Before changing or removing an installation, check original backup integrity, conflicting hooks, new downloads, permissions, managed policy, external vault reach and provider identity. Keep a private ledger of manual configuration and the exact reverse action. Remove only FF registrations on uninstall before removing the checkout.
 
 ## Bind a provider

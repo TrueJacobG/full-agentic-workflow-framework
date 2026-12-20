@@ -12,6 +12,7 @@ FILES = (
     "scripts/install.py",
     "scripts/commands.py",
     "scripts/policy.py",
+    "scripts/project.py",
 )
 
 

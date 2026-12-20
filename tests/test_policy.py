@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts.policy import decision, protected, validate
+from scripts.policy import decision, protected, setup_file, validate
 
 
 def test_secret_paths(tmp_path: Path) -> None:
@@ -14,6 +14,27 @@ def test_secret_paths(tmp_path: Path) -> None:
     assert not protected(tmp_path / ".env.example", [])
     assert protected(tmp_path / ".env.test", [tmp_path], [tmp_path / ".env.test"])
     assert not protected(tmp_path / ".env.test", [], [tmp_path / ".env.test"])
+
+
+def test_given_home_when_checking_locations_then_only_credential_paths_protected(
+    tmp_path: Path,
+) -> None:
+    assert protected(tmp_path / ".ssh/id_ed25519", [], home=tmp_path)
+    assert protected(tmp_path / ".config/gh/hosts.yml", [], home=tmp_path)
+    assert not protected(tmp_path / ".config/starship.toml", [], home=tmp_path)
+    assert not protected(tmp_path / ".agents/skills/tdd/SKILL.md", [], home=tmp_path)
+    assert not protected(tmp_path / "src/tokens.ts", [], home=tmp_path)
+    assert protected(tmp_path / "repo/.git/hooks/pre-commit", [], home=tmp_path)
+    assert not protected(tmp_path / "repo/.git/config", [], home=tmp_path)
+
+
+def test_given_home_when_checking_setup_files_then_only_client_config_matches(
+    tmp_path: Path,
+) -> None:
+    assert setup_file(tmp_path / ".claude/settings.json", tmp_path)
+    assert setup_file(tmp_path / ".copilot/hooks/ff.json", tmp_path)
+    assert not setup_file(tmp_path / ".claude/skills/tdd/SKILL.md", tmp_path)
+    assert not setup_file(tmp_path / "project/.claude/settings.json", tmp_path)
 
 
 def test_permissions() -> None:

@@ -2,9 +2,163 @@ import os
 import re
 import shlex
 import subprocess
+from collections.abc import Mapping
+from dataclasses import dataclass
 from pathlib import Path
 
-from .policy import decision
+from .policy import LINT_DIRECTIVE, decision
+
+READ_ONLY = re.compile(
+    r"(?:grep|rg|git\s+(?:grep|log|diff|show)|cat|head|tail|less|ls|wc|jq|stat|file)\b"
+)
+HOOKS_OVERRIDE = re.compile(
+    r"GIT_CONFIG_KEY_\d+=(?:core\.hookspath|alias\.)"
+    r"|GIT_CONFIG_PARAMETERS=.*core\.hookspath",
+    re.IGNORECASE,
+)
+REPOSITORY_OVERRIDE = re.compile(r"\bGIT_(?:DIR|WORK_TREE|CONFIG\w*)\s*=")
+REDIRECT = re.compile(r"\d*>&\d+|&>>?\s*\S+|\d*>>?\s*/dev/null")
+ASSIGNMENT = re.compile(r"[A-Za-z_]\w*=")
+CONFIG_KEY = re.compile(
+    r"core\.(?:hookspath|pager|fsmonitor|sshcommand|editor)|include\.path"
+    r"|includeif\..*|alias\..*"
+)
+CONFIG_MUTATIONS = {"set", "unset", "--add", "--replace-all", "--unset", "--unset-all"}
+SHORT_NO_VERIFY = re.compile(r"-[a-zA-Z]*n[a-zA-Z]*")
+INTERACTIVE_REBASE = re.compile(r"--interactive|-[A-Za-z]*[ix][A-Za-z]*")
+FORCE_FLAG = re.compile(r"-f+|--force")
+STAGE_ALL = {".", "-A", "--all", ":/", "-u", "--update", "*"}
+REMOTE_CHANGES = (
+    ["add"],
+    ["set-url"],
+    ["remove"],
+    ["rm"],
+    ["rename"],
+    ["set-branches"],
+)
+PROGRAM_FLAGS = ("--upload-pack", "--receive-pack", "--exec")
+WRITING_FLAGS = ("--remote", "--output", "-o")
+READ_ONLY_GIT = {
+    "ls-remote",
+    "reflog",
+    "for-each-ref",
+    "ls-tree",
+    "archive",
+    "format-patch",
+}
+KNOWN_GIT = READ_ONLY_GIT | {
+    "submodule",
+    "status",
+    "diff",
+    "show",
+    "branch",
+    "fetch",
+    "log",
+    "rev-parse",
+    "remote",
+    "add",
+    "worktree",
+    "commit",
+    "push",
+    "restore",
+    "switch",
+    "checkout",
+    "config",
+    "stash",
+    "rebase",
+    "reset",
+    "ls-files",
+    "pull",
+    "merge",
+    "merge-base",
+    "symbolic-ref",
+    "check-ignore",
+    "init",
+    "clone",
+    "grep",
+    "blame",
+    "rev-list",
+    "cat-file",
+    "describe",
+    "rm",
+    "mv",
+    "bisect",
+    "cherry-pick",
+    "show-ref",
+    "check-ref-format",
+}
+
+
+@dataclass(frozen=True)
+class Shell:
+    text: str
+    cwd: Path
+    policy: dict[str, str]
+    compound: bool
+    env: Mapping[str, str]
+
+
+def tokenize(text: str) -> list[list[str]]:
+    lex = shlex.shlex(text.replace("\n", ";"), posix=True, punctuation_chars=";&|()")
+    lex.whitespace_split = True
+    lex.commenters = ""
+    try:
+        words = list(lex)
+    except ValueError:
+        stripped = re.sub(r"[\"'`]", "", text)
+        return [p.split() for p in re.split(r"[;&|()\n]+", stripped) if p.split()]
+    parts: list[list[str]] = [[]]
+    for token in words:
+        if re.fullmatch("[;&|()]+", token):
+            parts.append([])
+        else:
+            parts[-1].append(token)
+    return [part for part in parts if part]
+
+
+def assignments(part: list[str]) -> list[str]:
+    lead = []
+    for word in part:
+        if ASSIGNMENT.match(word):
+            lead.append(word)
+        elif word not in {"env", "export", "command"}:
+            break
+    return lead
+
+
+def read_only_part(part: list[str]) -> bool:
+    return bool(READ_ONLY.match(" ".join(part))) and not any(">" in w for w in part)
+
+
+def reads_only(text: str) -> bool:
+    return all(read_only_part(part) for part in tokenize(REDIRECT.sub(" ", text)))
+
+
+def harmless_with_directives(part: list[str]) -> bool:
+    return part[:2] == ["git", "commit"] or read_only_part(part)
+
+
+def hooks_in_environment(env: Mapping[str, str]) -> bool:
+    keyed = any(
+        re.fullmatch(r"GIT_CONFIG_KEY_\d+", k) and v.lower() == "core.hookspath"
+        for k, v in env.items()
+    )
+    return keyed or "core.hookspath" in env.get("GIT_CONFIG_PARAMETERS", "").lower()
+
+
+def repository_in_environment(env: Mapping[str, str]) -> bool:
+    return "GIT_DIR" in env or "GIT_WORK_TREE" in env
+
+
+def changes_guarded_config(args: list[str]) -> bool:
+    lowered = [a.lower() for a in args]
+    keys = [i for i, a in enumerate(lowered) if CONFIG_KEY.fullmatch(a)]
+    if not keys:
+        return False
+    after = args[keys[0] + 1 :]
+    return bool(CONFIG_MUTATIONS & set(lowered)) or any(
+        not a.startswith("-") for a in after
+    )
 
 
 def configured(policy: dict[str, str], key: str, default: str = "allow") -> str:
@@ -57,7 +211,18 @@ def safe_branch(root: Path, op: str, args: list[str]) -> bool:
     positional = [
         s
         for s in args
-        if s not in {"--set-upstream", "-u", "--porcelain", "--dry-run", "--verbose"}
+        if s
+        not in {
+            "--set-upstream",
+            "-u",
+            "--porcelain",
+            "--dry-run",
+            "--verbose",
+            "-v",
+            "-q",
+            "--quiet",
+            "--progress",
+        }
     ]
     if len(positional) != 2 or positional[0] != "origin":
         return False
@@ -90,79 +255,68 @@ def staged_only(flags: list[str]) -> bool:
     return True
 
 
-def git_rule(args: list[str], cwd: Path, policy: dict[str, str], compound: bool) -> str:
+def git_options(args: list[str], cwd: Path) -> tuple[list[str], Path] | None:
     while args and args[0].startswith("-"):
         if args[0] == "-C" and len(args) > 1:
             cwd = cwd / args[1]
             args = args[2:]
-        elif args[0] in {"--no-pager", "--no-optional-locks"}:
+        elif args[0] in {"--no-pager", "--no-optional-locks", "--paginate", "-P", "-p"}:
             args = args[1:]
+        elif args[0] in {"--version", "--help"}:
+            break
         else:
-            return "block"
-    if not args:
-        return "allow"
-    op, *flags = args
+            return None
+    return args, cwd
+
+
+def unsafe_transport(op: str, flags: list[str]) -> bool:
+    if any(f.startswith(PROGRAM_FLAGS) for f in flags):
+        return True
+    return op in READ_ONLY_GIT and (
+        any(f.startswith(WRITING_FLAGS) or "::" in f for f in flags)
+        or (op == "reflog" and flags[:1] in (["expire"], ["delete"]))
+    )
+
+
+def git_blocked(op: str, flags: list[str], shell: Shell, cwd: Path) -> bool:
     if op in {"commit", "push"} and (
-        compound
-        or "--no-verify" in flags
-        or "-n" in flags
+        shell.compound
+        or any(
+            f.startswith("--no-verif") or SHORT_NO_VERIFY.fullmatch(f) for f in flags
+        )
+        or REPOSITORY_OVERRIDE.search(shell.text)
+        or repository_in_environment(shell.env)
         or not safe_branch(cwd, op, flags)
     ):
+        return True
+    return (
+        unsafe_transport(op, flags)
+        or (op == "config" and changes_guarded_config(flags))
+        or (op == "submodule" and flags[:1] != ["status"])
+        or (op == "remote" and flags[:1] in REMOTE_CHANGES)
+        or op in {"tag", "clean"}
+        or (
+            op == "reset" and any(len(f) >= 4 and "--hard".startswith(f) for f in flags)
+        )
+        or (op == "rebase" and any(INTERACTIVE_REBASE.fullmatch(v) for v in flags))
+        or (op == "stash" and bool({"pop", "drop", "clear"}.intersection(flags)))
+        or (op == "add" and any(s in STAGE_ALL for s in flags))
+        or (op == "worktree" and any(FORCE_FLAG.fullmatch(f) for f in flags))
+    )
+
+
+def git_rule(args: list[str], shell: Shell) -> str:
+    policy = shell.policy
+    if hooks_in_environment(shell.env):
         return "block"
-    if op in {"tag", "clean"} or (op == "reset" and "--hard" in flags):
+    parsed = git_options(args, shell.cwd)
+    if parsed is None:
         return "block"
-    if op == "rebase" and any(
-        v == "--interactive" or re.fullmatch("-[A-Za-z]*i[A-Za-z]*", v) for v in flags
-    ):
-        return "block"
-    if op == "stash" and {"pop", "drop", "clear"}.intersection(flags):
-        return "block"
-    if op == "add" and any(
-        s in {".", "-A", "--all", ":/", "-u", "--update", "*"} for s in flags
-    ):
-        return "block"
-    if op == "worktree" and {"--force", "-f"}.intersection(flags):
-        return "block"
-    if op not in [
-        "status",
-        "diff",
-        "show",
-        "branch",
-        "fetch",
-        "log",
-        "rev-parse",
-        "remote",
-        "add",
-        "worktree",
-        "commit",
-        "push",
-        "restore",
-        "switch",
-        "checkout",
-        "config",
-        "stash",
-        "rebase",
-        "reset",
-        "ls-files",
-        "pull",
-        "merge",
-        "merge-base",
-        "symbolic-ref",
-        "check-ignore",
-        "init",
-        "clone",
-        "grep",
-        "blame",
-        "rev-list",
-        "cat-file",
-        "describe",
-        "rm",
-        "mv",
-        "bisect",
-        "cherry-pick",
-        "show-ref",
-        "check-ref-format",
-    ]:
+    args, cwd = parsed
+    if not args or args[0] in {"--version", "--help"}:
+        return "allow"
+    op, *flags = args
+    if git_blocked(op, flags, shell, cwd) or op not in KNOWN_GIT:
         return "block"
     levels = [configured(policy, "git." + op)]
     if (
@@ -194,12 +348,13 @@ def git_rule(args: list[str], cwd: Path, policy: dict[str, str], compound: bool)
     return strictest(levels)
 
 
-def action(tokens: list[str], cwd: Path, policy: dict[str, str], compound: bool) -> str:
+def action(tokens: list[str], shell: Shell) -> str:
+    policy = shell.policy
     for i, word in enumerate(tokens):
         name = Path(word).name
         args = tokens[i + 1 :]
         if name == "git":
-            return git_rule(args, cwd, policy, compound)
+            return git_rule(args, shell)
         if name in {"docker", "docker-compose"}:
             if "down" in args and any(
                 x == "--volumes" or re.fullmatch("-[a-z]*v[a-z]*", x) for x in args
@@ -316,27 +471,33 @@ def action(tokens: list[str], cwd: Path, policy: dict[str, str], compound: bool)
     return "allow"
 
 
-def shell_rule(text: str, cwd: Path, policy: dict[str, str]) -> str:
-    if re.search(
-        r"GIT_(?:DIR|WORK_TREE|CONFIG\w*)=|--no-verify|eslint-disable|@ts-(?:ignore|nocheck)",
-        text,
+def bypasses_hooks(parts: list[list[str]], plain: str) -> bool:
+    return (
+        bool(HOOKS_OVERRIDE.search(plain))
+        or any(word.startswith("--no-verif") for part in parts for word in part)
+        or any("HUSKY=0" in assignments(part) for part in parts)
+    )
+
+
+def shell_rule(
+    text: str, cwd: Path, policy: dict[str, str], env: Mapping[str, str]
+) -> str:
+    parts = tokenize(REDIRECT.sub(" ", text))
+    plain = " ".join(word for part in parts for word in part)
+    if bypasses_hooks(parts, plain):
+        return "block"
+    if LINT_DIRECTIVE.search(plain) and not all(
+        harmless_with_directives(part) for part in parts
     ):
         return "block"
-    lex = shlex.shlex(text.replace("\n", ";"), posix=True, punctuation_chars=";&|()")
-    lex.whitespace_split = True
-    parts: list[list[str]] = [[]]
-    for token in lex:
-        if re.fullmatch("[;&|()]+", token):
-            parts.append([])
-        else:
-            parts[-1].append(token)
+    shell = Shell(plain, cwd, policy, len(parts) > 1, env)
     verdict = "allow"
     for part in parts:
         if any(Path(w).name in {"sh", "zsh", "bash", "dash"} for w in part) and any(
-            x.startswith("-") and "c" in x for x in part
+            re.fullmatch(r"-[a-zA-Z]*c[a-zA-Z]*", x) for x in part
         ):
             return "block"
-        result = action(part, cwd, policy, len(parts) > 1)
+        result = action(part, shell)
         if result == "block":
             return result
         if result == "ask":
