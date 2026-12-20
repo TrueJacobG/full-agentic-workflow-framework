@@ -90,7 +90,7 @@ python3 -m scripts.cli install --apply
 python3 -m scripts.cli doctor
 ```
 
-The preview lists paths, operations and changes to the applied policy. Declining a conflict cancels the batch. Review the [hook formats](agents/hooks.md) and [security limits](security/README.md) before enabling hooks. Existing hook settings require manual reconciliation. Use `python3 -m scripts.cli policy` privately to check active restrictions. Keep its output off public tickets and logs.
+The preview lists paths, operations and changes to the applied policy. On the first install, review every conflict and type `APPLY` once for all selected clients. Any other answer cancels the entire installation. Later policy changes still require individual review. Review the [hook formats](agents/hooks.md) and [security limits](security/README.md) before enabling hooks. Existing hook settings require manual reconciliation. Use `python3 -m scripts.cli policy` privately to check active restrictions. Keep its output off public tickets and logs.
 
 Integrate preserves existing regular instruction text and refuses collisions with skills or links. Resolve conflicts first. Replace can replace selected symlinks without reading their targets. Backups preserve the link itself. Keep its original target. Changes to managed files outside FF stop automatic updates. Deselecting a client or skill proposes restoring its original files. Doctor checks file drift, availability and pending changes. Use ff-doctor for the broader guided checks.
 
@@ -150,7 +150,7 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request and [SECUR
 
 ## Working across repositories
 
-The installer asks for approval section by section. Enter Markdown directories in default-first order. Obsidian is optional. Configure knowledge permissions separately from app integrations. Existing profiles without knowledge permissions keep their Obsidian rules until reviewed.
+The profile wizard asks for approval section by section. Enter Markdown directories in default-first order. Obsidian is optional. Configure knowledge permissions separately from app integrations. Existing profiles without knowledge permissions keep their Obsidian rules until reviewed.
 
 For each primary checkout, name related projects, shared specs, the note destination and any style conflict. An optional private profile entry looks like this when the workspace and vault are already approved.
 
