@@ -3,7 +3,7 @@ from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
-GUARD_SCHEMA = 2
+GUARD_SCHEMA = 3
 DELIVERY = (
     "git.add",
     "git.commit",
@@ -12,7 +12,7 @@ DELIVERY = (
     "github.create",
     "github.merge",
 )
-OPT_IN = ("git.chain", "git.stage_all")
+OPT_IN = ("git.chain", "git.stage_all", "git.ai_attribution")
 HOOKS = {
     "claude": ".claude/settings.json",
     "codex": ".codex/hooks.json",
@@ -25,6 +25,13 @@ AGENTS = {
     "copilot": ".copilot/copilot-instructions.md",
     "agy": ".gemini/GEMINI.md",
 }
+AI_NAMES = "claude|anthropic|copilot|codex|openai|chatgpt|gemini|cursor|aider|devin"
+AI_ATTRIBUTION = re.compile(
+    rf"co-authored-by:[^\n;]*(?:{AI_NAMES})"
+    r"|generated (?:with|by)\s+\[?(?:claude|codex|copilot|gemini|cursor|chatgpt)"
+    r"|🤖\s*generated",
+    re.IGNORECASE,
+)
 LINT_DIRECTIVE = re.compile(r"eslint-disable|@ts-(?:ignore|nocheck|expect-error)")
 SECRET_SEGMENTS = {".ssh", ".aws", ".gnupg", ".kube", ".wrangler", ".expo"}
 HOME_SECRETS = (

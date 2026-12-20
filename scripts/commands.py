@@ -6,7 +6,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-from .policy import LINT_DIRECTIVE, decision, knowledge
+from .policy import AI_ATTRIBUTION, LINT_DIRECTIVE, decision, knowledge
 
 READ_ONLY = re.compile(
     r"(?:grep|rg|git\s+(?:grep|log|diff|show)|cat|head|tail|less|ls|wc|jq|stat|file)\b"
@@ -43,6 +43,8 @@ REMOTE_CHANGES = (
     ["rename"],
     ["set-branches"],
 )
+GIT_MESSAGES = {"commit", "merge"}
+GH_MESSAGES = (["pr", "create"], ["pr", "edit"], ["pr", "merge"])
 END = ""
 CHAIN_SEPARATORS = {"&&", ";", END}
 OPAQUE_WORDS = {
@@ -696,6 +698,26 @@ def action(tokens: list[str], shell: Shell) -> str:
     return "allow"
 
 
+def writes_message(part: list[str], shell: Shell) -> bool:
+    for i, word in enumerate(part):
+        name = Path(word).name
+        args = part[i + 1 :]
+        if name == "gh":
+            return args[:2] in GH_MESSAGES
+        if name == "git":
+            parsed = git_options(args, shell.cwd)
+            return bool(parsed and parsed[0] and parsed[0][0] in GIT_MESSAGES)
+    return False
+
+
+def attribution_rule(part: list[str], shell: Shell) -> str:
+    if not writes_message(part, shell) or not any(
+        AI_ATTRIBUTION.search(word) for word in part
+    ):
+        return "allow"
+    return opt_in(shell.policy, "git.ai_attribution")
+
+
 def bypasses_hooks(parts: list[list[str]], plain: str) -> bool:
     return (
         bool(HOOKS_OVERRIDE.search(plain))
@@ -724,7 +746,7 @@ def shell_rule(
         ):
             return "block"
         shell = Shell(plain, where, policy, len(parts) > 1, env, tracked)
-        result = action(part, shell)
+        result = strictest([action(part, shell), attribution_rule(part, shell)])
         if result == "block":
             return result
         if result == "ask":

@@ -43,6 +43,17 @@ A denial in one tool says nothing about other ways to perform the same operation
 
 Update the current task note at significant milestones while the decisions are still available. A hook can notify the agent about a transition. It cannot guarantee that a useful summary exists after an abrupt exit. Keep raw hook input, transcripts and tool output out of notes and logs.
 
+## Stop clients adding attribution
+
+Blocking attribution in the guard is a second layer. Stop the client from writing it first, and check a commit made in a fresh session.
+
+| CLI | Setting |
+| --- | --- |
+| Claude Code | Set `attribution` in [`settings.json`](https://code.claude.com/docs/en/settings-reference). `false` turns off the commit trailer, the pull request text and the session link from v2.1.281. Older versions skip a file that holds `false`, so a shared file uses `{"attribution":{"commit":"","pr":"","sessionUrl":false}}`. A CLAUDE.md rule only adds guidance. |
+| Codex | The `Co-authored-by` trailer follows a workspace setting on the Codex backend. There is no local key. Check the account setting and a test commit. |
+| Copilot CLI | Not verified. Make a test commit in a disposable repository and read its trailers. |
+| Antigravity CLI | Not verified. Make a test commit in a disposable repository and read its trailers. |
+
 ## Connect tools once
 
 Review the plugin's bundled servers, scripts, skills and hooks before accepting it. If the selected plugin already supplies a server, avoid a second manual registration. Use each client's own management interface for authorization. Never copy a configuration file that might contain credentials into the repository or backup.

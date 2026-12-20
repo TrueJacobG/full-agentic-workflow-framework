@@ -215,7 +215,8 @@ def test_legacy_snapshot_requires_exact_original_contents(
 
 
 @pytest.mark.parametrize(
-    "new_controls", ["", "knowledge.read", "git.chain", "git.stage_all"]
+    "new_controls",
+    ["", "knowledge.read", "git.chain", "git.stage_all", "git.ai_attribution"],
 )
 def test_upgrading_old_install_and_matching_rollback(
     tmp_path: Path, new_controls: str

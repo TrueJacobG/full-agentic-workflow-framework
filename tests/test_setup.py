@@ -120,7 +120,18 @@ def test_delivery_conflicts() -> None:
 def test_custom_delivery() -> None:
     data = json.loads(Path("profile.example.json").read_text())
     answers = iter(
-        ["custom", "allow", "block", "block", "block", "ask", "block", "allow", "ask"]
+        [
+            "custom",
+            "allow",
+            "block",
+            "block",
+            "block",
+            "ask",
+            "block",
+            "allow",
+            "ask",
+            "allow",
+        ]
     )
     delivery(data, lambda _: next(answers))
     validate(data)
@@ -129,22 +140,26 @@ def test_custom_delivery() -> None:
     assert data["permissions"]["github.create"] == "ask"
     assert data["permissions"]["git.chain"] == "allow"
     assert data["permissions"]["git.stage_all"] == "ask"
+    assert data["permissions"]["git.ai_attribution"] == "allow"
 
 
 def test_default_delivery_keeps_opt_ins_blocked() -> None:
     data = json.loads(Path("profile.example.json").read_text())
     del data["permissions"]["git.chain"]
+    del data["permissions"]["git.ai_attribution"]
     delivery(data, lambda _: "")
     assert data["permissions"]["git.chain"] == "block"
     assert data["permissions"]["git.stage_all"] == "block"
+    assert data["permissions"]["git.ai_attribution"] == "block"
 
 
 def test_blank_custom_answers_keep_opt_ins_blocked() -> None:
     data = json.loads(Path("profile.example.json").read_text())
-    answers = iter(["custom"] + [""] * 8)
+    answers = iter(["custom"] + [""] * 9)
     delivery(data, lambda _: next(answers))
     assert data["permissions"]["git.chain"] == "block"
     assert data["permissions"]["git.stage_all"] == "block"
+    assert data["permissions"]["git.ai_attribution"] == "block"
 
 
 def test_employer_block_on_chain_is_not_asked_or_relaxed() -> None:
@@ -162,6 +177,7 @@ def test_employer_block_on_chain_is_not_asked_or_relaxed() -> None:
     validate(data)
     assert data["permissions"]["git.chain"] == "block"
     assert data["permissions"]["git.stage_all"] == "allow"
+    assert data["permissions"]["git.ai_attribution"] == "allow"
     assert not any(q.startswith("git.chain") for q in asked)
 
 
@@ -171,6 +187,7 @@ def test_blocked_git_group_keeps_opt_ins_blocked() -> None:
     delivery(data, lambda q: "custom" if q.startswith("Delivery") else "allow")
     assert data["permissions"]["git.chain"] == "block"
     assert data["permissions"]["git.stage_all"] == "block"
+    assert data["permissions"]["git.ai_attribution"] == "block"
 
 
 @pytest.mark.parametrize(

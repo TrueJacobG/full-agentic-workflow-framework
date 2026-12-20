@@ -179,10 +179,13 @@ def run(
         previous_policy = (
             (verified(home, guard) / "scripts/policy.py").read_text().splitlines()
         )
+        previous_opt_in = next(
+            (line for line in previous_policy if line.startswith("OPT_IN = ")), ""
+        )
         if f"GUARD_SCHEMA = {GUARD_SCHEMA}" not in previous_policy and (
-            (
-                set(OPT_IN).intersection(data.get("mandatory_blocks", []))
-                and 'OPT_IN = ("git.chain", "git.stage_all")' not in previous_policy
+            any(
+                f'"{key}"' not in previous_opt_in
+                for key in set(OPT_IN).intersection(data.get("mandatory_blocks", []))
             )
             or "repositories" in data
             or data["vaults"]

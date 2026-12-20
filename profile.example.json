@@ -48,6 +48,7 @@
     "git.push": "ask",
     "git.chain": "block",
     "git.stage_all": "block",
+    "git.ai_attribution": "block",
     "production": "block",
     "secrets": "block",
     "git.add": "allow"
