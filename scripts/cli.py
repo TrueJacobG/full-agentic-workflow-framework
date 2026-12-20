@@ -129,6 +129,7 @@ def run(
 ) -> int:
     local = repo / "local"
     prompts: list[str] = []
+    initial_install = False
     if action == "policy":
         current = approved(home)
         validate(current)
@@ -230,6 +231,7 @@ def run(
             return 0
         vaults = locations(data, "vaults")
         previous = approved(home)
+        initial_install = action == "install" and not previous
         private = locations(data, "private")
         if previous:
             validate(previous)
@@ -325,21 +327,30 @@ def run(
     if not changes:
         print("No file changes.")
         return 0
-    if commit and any(
-        ask(prompt + ". Type APPLY to accept: ") != "APPLY" for prompt in prompts
+    if (
+        commit
+        and not initial_install
+        and any(
+            ask(prompt + ". Type APPLY to accept: ") != "APPLY" for prompt in prompts
+        )
     ):
         print("No changes applied. Resolve the conflict first.")
         return 1
-    if (
-        commit
-        and ask("After reviewing the files and preflight, type APPLY: ") == "APPLY"
-    ):
+    confirmation = (
+        "Type APPLY once to install all changes shown for all selected clients: "
+        if initial_install
+        else "After reviewing the files and preflight, type APPLY: "
+    )
+    if commit and ask(confirmation) == "APPLY":
         if action == "rollback":
             verified(home, guard)
         elif guard:
             freeze(repo, home, guard)
         apply(home, changes, remove, None if action == "uninstall" else data, guard)
         print("Managed files updated. Restart clients and verify.")
+    elif commit and initial_install:
+        print("Installation cancelled. No changes applied.")
+        return 1
     else:
         print("Preview only.")
     return 0

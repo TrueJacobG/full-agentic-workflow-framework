@@ -107,7 +107,41 @@ def test_candidate_does_not_change_guard(tmp_path: Path) -> None:
         run(repo, home, "update", False)
 
 
-def test_replacement_and_policy_preflight(tmp_path: Path) -> None:
+def test_one_approval_migrates_all_clients(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    repo = tmp_path / "ff"
+    home = tmp_path / "home"
+    (repo / "core").mkdir(parents=True)
+    (repo / "core/session.md").write_text("new workflow")
+    (repo / "local").mkdir()
+    data = json.loads(Path("profile.example.json").read_text())
+    data.update(agents=["claude", "codex", "agy"], skills=[], mode="replace")
+    (repo / "local/profile.json").write_text(json.dumps(data))
+    paths = [".claude/CLAUDE.md", ".codex/AGENTS.md", ".gemini/GEMINI.md"]
+    for path in paths:
+        (home / path).parent.mkdir(parents=True)
+        (home / path).write_text(path)
+
+    assert run(repo, home, "install", True, lambda _: "no") == 1
+    assert all((home / path).read_text() == path for path in paths)
+    assert not (home / ".ff-backups").exists()
+    capsys.readouterr()
+
+    def approve(prompt: str) -> str:
+        assert "all selected clients" in prompt
+        preview = capsys.readouterr().out
+        assert all(f"Reconcile existing {path}" in preview for path in paths)
+        return "APPLY"
+
+    assert run(repo, home, "install", True, approve) == 0
+    assert all("new workflow" in (home / path).read_text() for path in paths)
+    assert run(repo, home, "uninstall", True, lambda _: "APPLY") == 0
+    assert all((home / path).read_text() == path for path in paths)
+
+
+@pytest.mark.parametrize("action", ["install", "update"])
+def test_replacement_and_policy_preflight(tmp_path: Path, action: str) -> None:
     repo = tmp_path / "ff"
     home = tmp_path / "home"
     dest = home / ".claude/CLAUDE.md"
@@ -122,14 +156,14 @@ def test_replacement_and_policy_preflight(tmp_path: Path) -> None:
         agents=["claude"], skills=[], mode="replace", private=["/workspace/hidden"]
     )
     file.write_text(json.dumps(data))
-    run(repo, home, "install", True, lambda q: "no" if "CLAUDE.md" in q else "APPLY")
+    assert run(repo, home, "install", True, lambda _: "") == 1
     assert dest.read_text() == "human"
     run(repo, home, "install", True, lambda q: "APPLY")
     assert "/workspace/hidden" not in dest.read_text()
     data["permissions"]["git.push"] = "allow"
     file.write_text(json.dumps(data))
     old = dest.read_text()
-    run(repo, home, "update", True, lambda q: "no" if "git.push" in q else "APPLY")
+    run(repo, home, action, True, lambda q: "no" if "git.push" in q else "APPLY")
     assert dest.read_text() == old
     next((home / ".ff-backups/original").rglob("CLAUDE.md")).write_text("edited")
     with pytest.raises(ValueError, match="damaged"):
