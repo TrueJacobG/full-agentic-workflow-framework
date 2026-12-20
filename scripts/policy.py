@@ -159,7 +159,7 @@ def validate(data: dict[str, Any]) -> None:
         raise ValueError("Use the exact fields in profile.example.json")
     overrides = data.get("repo_worktrees", {})
     bindings = data.get("mcp_bindings", {})
-    if type(data.get("enforce_style", False)) is not bool:
+    if type(data.get("enforce_style", True)) is not bool:
         raise ValueError("Invalid style switch")
     if not isinstance(overrides, dict) or not all(
         Path(k).is_absolute()

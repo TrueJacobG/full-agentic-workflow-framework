@@ -28,7 +28,14 @@ For events named `mcp__ff-<pack>__<operation>`, an unknown action or unselected 
 
 Shell checks recognize selected direct Git, package manager, Docker, GitHub, Jira and pack commands. They cannot establish package integrity or constrain what an install script does. Verify the project's lockfile and trust before restoring dependencies. Repository lint and tests remain authoritative.
 
-The style check is on by default. It scans the added text of JavaScript and TypeScript edits, patches and writes with a small tokenizer that skips strings, regular expressions, template literals and JSX text. It denies comments except TODO:, tool directives and one header line of up to 120 characters in a new file, enum, type assertions other than as const, and syntax it cannot read. It also denies eslint-disable, @ts-ignore and @ts-nocheck even as tool directives. It does not run a compiler, so a pattern it misreads can be denied or allowed wrongly. Set enforce_style to false in the local profile to turn it off for repositories that do not accept these rules.
+The style check is on by default. It scans the added text of JavaScript and TypeScript edits, multi-edits, patches and writes with a small tokenizer that skips strings, regular expressions, template literals and JSX text. It denies:
+
+- comments other than `TODO:`, tool directives such as `@ts-expect-error` and one header line of up to 120 characters in a new file
+- `enum`
+- `as` other than `as const`, outside import and export lists
+- strings, templates, comments or JSX elements it cannot close
+
+It also denies `eslint-disable`, `@ts-ignore` and `@ts-nocheck` even though they are tool directives. It does not run a compiler, so a pattern it misreads can be denied or allowed wrongly. Set `enforce_style` to false in the local profile to turn the check off for repositories that do not accept these rules.
 
 ## Verify work controls
 

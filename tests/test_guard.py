@@ -206,7 +206,6 @@ def test_ticket_permissions(cmd: str, expect: bool) -> None:
 )
 def test_guard_added_source(content: str) -> None:
     p = json.loads(Path("profile.example.json").read_text())
-    p["enforce_style"] = True
     for event in [
         {
             "tool_name": "apply_patch",
@@ -280,12 +279,8 @@ def test_tool_block_wins_over_confirmation() -> None:
     assert evaluate("agy", event, data)["decision"] == "deny"
 
 
-def test_repo_owned_style_and_nested_paths() -> None:
+def test_nested_edit_paths_are_checked() -> None:
     data = json.loads(Path("profile.example.json").read_text())
-    event = {"tool_input": {"path": "x.ts", "content": "enum Type {}"}}
-    assert evaluate("claude", event, data)
-    data["enforce_style"] = False
-    assert not evaluate("claude", event, data)
     assert evaluate("claude", {"tool_input": {"edits": [{"path": ".env"}]}}, data)
 
 

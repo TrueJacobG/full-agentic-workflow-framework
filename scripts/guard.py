@@ -172,8 +172,12 @@ def inspect_event(
     writes = bool(WRITE_TOOL.search(tool)) or not READ_TOOL.search(tool)
     for edit in edits(tool, args, command):
         target = expand(edit.path, scope.base, scope.home)
-        styled = profile.get("enforce_style", True) and style_violation(edit, target)
-        if scope.forbids(edit.path, writes) or (writes and styled):
+        style_denied = (
+            writes
+            and profile.get("enforce_style", True)
+            and style_violation(edit, target)
+        )
+        if scope.forbids(edit.path, writes) or style_denied:
             return deny(agent)
         if writes and project_ask(target):
             level = "ask"
