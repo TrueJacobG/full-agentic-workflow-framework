@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Any
 
 from .extensions import selected
-from .policy import AGENTS, DELIVERY, OPT_IN, decision, validate
+from .policy import AGENTS, DELIVERY, OPT_IN, PRESETS, decision, validate
 from .standards import catalog
 
 HIGH_IMPACT = {
@@ -156,7 +156,7 @@ def connections(repo: Path, data: dict[str, Any]) -> dict[str, Any]:
 
 def locked(data: dict[str, Any], key: str) -> bool:
     group = data["permissions"].get(key.partition(".")[0])
-    return key in data["mandatory_blocks"] or group == "block"
+    return key in data.get("mandatory_blocks", []) or group == "block"
 
 
 def delivery(data: dict[str, Any], ask: Ask) -> None:
@@ -259,6 +259,42 @@ def routing(data: dict[str, Any], ask: Ask) -> None:
         mapping[str(path)] = entry
 
 
+def set_preset(data: dict[str, Any], name: str) -> None:
+    """Materialize defaults once. Runtime decisions always use the reviewed rules."""
+    if name not in PRESETS:
+        raise ValueError("Invalid permission preset")
+    data["preset"] = name
+    routine = "ask" if name == "restricted" else "allow"
+    rules = {
+        "dependencies.add": routine,
+        "git.add": "allow",
+        "git.commit": routine,
+        "git.push": routine,
+        "github.view": "allow",
+        "github.search": "allow",
+        "github.diff": "allow",
+        "github.checks": "allow",
+        "github.push": routine,
+        "github.create": routine,
+        "github.merge": "allow" if name == "autonomous" else "ask",
+        "github.repo_create": routine,
+        "github.description": routine,
+        "github.topics": routine,
+        "docker.start": routine,
+        "docker.stop": routine,
+        "docker.logs": routine,
+        "docker.build": routine,
+        "cloudflare.dev": routine,
+        "firebase.emulators": routine,
+    }
+    for key, value in rules.items():
+        group = key.partition(".")[0]
+        if group not in {"git", "dependencies"} and group not in data["packs"]:
+            continue
+        if not locked(data, key):
+            data["permissions"][key] = value
+
+
 def configure(repo: Path, ask: Ask) -> dict[str, Any]:
     data: dict[str, Any] = json.loads((repo / "profile.example.json").read_text())
     env = ask("Environment [personal/work] ") or "personal"
@@ -300,10 +336,31 @@ def configure(repo: Path, ask: Ask) -> dict[str, Any]:
         ask("Pack IDs separated by commas (" + ", ".join(packs(repo)) + ") [none] ")
     )
     approve(ask, "integration selection", data["packs"])
+    default = "restricted" if env == "work" else "balanced"
+    print(
+        "Autonomous delivers through verified merge. Balanced stops before merge. Restricted asks for dependency changes and delivery. Mandatory controls always win."
+    )
+    preset = (
+        ask(f"Permission preset [autonomous/balanced/restricted, {default}] ")
+        or default
+    )
+    set_preset(data, preset)
+    approve(ask, "permission preset", [preset, data["permissions"]])
     for key in data["packs"]:
-        rules = permissions(
-            repo, key, ask(key + " [read/confirm/delegate/custom/off] ") or "read", ask
-        )
+        choice = ask(key + " [preset/read/confirm/delegate/custom/off] ") or "preset"
+        rules = permissions(repo, key, "read" if choice == "preset" else choice, ask)
+        if choice == "preset":
+            rules.update(
+                {
+                    k: v
+                    for k, v in data["permissions"].items()
+                    if k.startswith(key + ".")
+                }
+            )
+        elif choice == "off":
+            for k in list(data["permissions"]):
+                if k.startswith(key + "."):
+                    del data["permissions"][k]
         approve(ask, key, rules)
         data["permissions"].update(rules)
     delivery(data, ask)

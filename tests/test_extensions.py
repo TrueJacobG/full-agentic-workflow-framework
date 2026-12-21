@@ -149,6 +149,7 @@ def test_frozen_guard(tmp_path: Path) -> None:
     original = frozen.read_text()
     source = root / "scripts/guard.py"
     source.write_text(original + "\n")
+    assert run(root, home, "doctor", False) == 1
     run(root, home, "update", False)
     assert frozen.read_text() == original and target.read_text() == initial
     run(root, home, "update", True, accept)

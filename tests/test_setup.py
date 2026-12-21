@@ -30,6 +30,7 @@ def test_work(tmp_path: Path) -> None:
             "proportional",
             "",
             "jira",
+            "restricted",
             "read",
             "",
             "",

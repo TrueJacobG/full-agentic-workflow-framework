@@ -1,10 +1,12 @@
+import fcntl
 import json
 import os
 import re
 import shlex
 import subprocess
 import sys
-from collections.abc import Mapping
+import time
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
@@ -19,7 +21,7 @@ from .commands import (
     tokenize,
 )
 from .edits import PATCH_HEADER, edits, style_violation
-from .install import approved
+from .install import approved, digest, store, write
 from .policy import (
     AGENTS,
     decision,
@@ -41,7 +43,7 @@ WRITE_TOOL = re.compile(r"write|edit|patch|delete|create|update|replace|move|rem
 def deny(agent: str, ask: bool = False) -> dict[str, Any]:
     verdict = "ask" if ask and agent != "codex" else "deny"
     reason = (
-        "FF requires confirmation. Use an approved confirmation route. If unavailable, explain the limitation and offer to review editable FF settings."
+        "FF requires confirmation. For an eligible personal Codex Bash action use scripts.cli confirm in a trusted terminal. Otherwise use the supported client approval route."
         if ask
         else REASON
     )
@@ -284,14 +286,86 @@ def inspect_event(
     return deny(agent, True) if level == "ask" else {}
 
 
+def receipt(home: Path, profile: dict[str, Any], cwd: Path, command: str) -> Path:
+    key = digest(json.dumps([profile, str(cwd.resolve()), command], sort_keys=True))
+    return store(home) / ("confirm-" + key)
+
+
+def authorize_once(
+    home: Path,
+    profile: dict[str, Any],
+    cwd: Path,
+    command: str,
+    ask: Callable[[str], str],
+) -> bool:
+    if (
+        profile["environment"] != "personal"
+        or "preset" not in profile
+        or "codex" not in profile["agents"]
+    ):
+        raise ValueError("One-time shell confirmation requires a personal Codex preset")
+    cwd = cwd.resolve()
+    if not command.isprintable() or not cwd.is_dir():
+        raise ValueError("Expected one printable command and its working directory")
+    event = {"tool_name": "Bash", "cwd": str(cwd), "tool_input": {"command": command}}
+    if evaluate("codex", event, profile, home) != deny("codex", True):
+        raise ValueError("Only a confirmation request can be approved")
+    if (
+        ask(
+            f"Allow this exact Codex shell command once within two minutes in {cwd.resolve()}?\n{command}\nType APPLY: "
+        )
+        != "APPLY"
+    ):
+        return False
+    if cwd.resolve() != cwd:
+        raise ValueError("Approval directory changed")
+    write(receipt(home, profile, cwd, command), str(time.time()))
+    return True
+
+
+def guarded_event(
+    agent: str, event: dict[str, Any], profile: dict[str, Any], home: Path
+) -> dict[str, Any]:
+    result = evaluate(agent, event, profile, home)
+    if (
+        agent != "codex"
+        or result != deny("codex", True)
+        or profile.get("environment") != "personal"
+        or "preset" not in profile
+    ):
+        return result
+    name, args = inputs(event)
+    if (
+        name != "bash"
+        or set(args) != {"command"}
+        or not isinstance(args["command"], str)
+    ):
+        return result
+    command = args["command"]
+    cwd = Path(event.get("cwd", str(Path.cwd())))
+    path = receipt(home, profile, cwd, command)
+    try:
+        with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW)) as stream:
+            fcntl.flock(stream, fcntl.LOCK_EX)
+            if not os.path.samestat(os.fstat(stream.fileno()), path.lstat()):
+                return result
+            path.unlink()
+            if 0 <= time.time() - float(stream.read(32)) <= 120:
+                return {}
+    except (OSError, ValueError):
+        pass
+    return result
+
+
 def main() -> None:
     agent = sys.argv[1]
     if agent not in AGENTS:
         raise SystemExit(2)
     result = deny(agent)
     try:
-        result = evaluate(
-            agent, json.loads(sys.stdin.read()), approved(Path.home().resolve())
+        home = Path.home().resolve()
+        result = guarded_event(
+            agent, json.loads(sys.stdin.read()), approved(home), home
         )
     except (ValueError, TypeError, RuntimeError, OSError, KeyError):
         pass

@@ -3,7 +3,8 @@ from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
-GUARD_SCHEMA = 3
+PRESETS = ("autonomous", "balanced", "restricted")
+GUARD_SCHEMA = 4
 DELIVERY = (
     "git.add",
     "git.commit",
@@ -182,6 +183,7 @@ def validate(data: dict[str, Any]) -> None:
         "skills",
     }
     if not isinstance(data, dict) or set(data) - {
+        "preset",
         "hooks",
         "upstream",
         "browser",
@@ -195,6 +197,8 @@ def validate(data: dict[str, Any]) -> None:
         "pattern",
     }:
         raise ValueError("Use the exact fields in profile.example.json")
+    if "preset" in data and data["preset"] not in PRESETS:
+        raise ValueError("Invalid permission preset")
     overrides = data.get("repo_worktrees", {})
     bindings = data.get("mcp_bindings", {})
     if type(data.get("enforce_style", True)) is not bool:
@@ -269,10 +273,13 @@ def validate_repositories(data: dict[str, Any]) -> None:
     for path, entry in mapping.items():
         if (
             not isinstance(entry, dict)
-            or set(entry) - {"style", "related", "specs", "vault"}
+            or set(entry) - {"style", "related", "specs", "vault", "packs"}
             or type(entry.get("style", True)) is not bool
         ):
             raise ValueError("Invalid repository options")
+        packs = entry.get("packs", [])
+        if not isinstance(packs, list) or any(k not in data["packs"] for k in packs):
+            raise ValueError("Unknown repository integration")
         if "vault" in entry and entry["vault"] not in data["vaults"]:
             raise ValueError("Unknown knowledge destination")
         for group in ([path], entry.get("related", []), entry.get("specs", [])):
