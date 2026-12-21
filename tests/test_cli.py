@@ -235,3 +235,88 @@ def test_recheck_all_clients_after_prompts(
         return "PASS"
 
     assert readiness(home, data, True, change) == 1
+
+
+def test_one_policy_approval(tmp_path: Path) -> None:
+    from scripts.install import approved
+
+    repo = tmp_path / "ff"
+    home = tmp_path / "home"
+    home.mkdir()
+    (repo / "core").mkdir(parents=True)
+    (repo / "core/session.md").write_text(Path("core/session.md").read_text())
+    (repo / "local").mkdir()
+    profile = repo / "local/profile.json"
+    data = json.loads(Path("profile.example.json").read_text())
+    (repo / "integrations").mkdir()
+    catalog = Path("integrations/packs.json")
+    (repo / catalog).write_bytes(catalog.read_bytes())
+    data.update(agents=["codex"], skills=[], mandatory_blocks=["git.commit"])
+    data["permissions"].update({"git.commit": "block", "git.push": "block"})
+    profile.write_text(json.dumps(data))
+    assert run(repo, home, "install", True, lambda _: "APPLY") == 0
+    data["permissions"]["git.push"] = "ask"
+    profile.write_text(json.dumps(data))
+    assert run(repo, home, "update", True, lambda _: "no") == 1
+    assert approved(home)["permissions"]["git.push"] == "block"
+
+    prompts: list[str] = []
+
+    def consent(prompt: str) -> str:
+        prompts.append(prompt)
+        return "APPLY"
+
+    assert run(repo, home, "update", True, consent) == 0
+    assert len(prompts) == 1
+    assert "git.push from block to ask" in prompts[0]
+    assert approved(home)["permissions"]["git.push"] == "ask"
+    assert "editable FF policy" in (home / ".codex/AGENTS.md").read_text()
+
+    data["mandatory_blocks"] = []
+    data["permissions"]["git.commit"] = "allow"
+    profile.write_text(json.dumps(data))
+    with pytest.raises(ValueError, match="mandatory controls"):
+        run(repo, home, "update", True, consent)
+    assert len(prompts) == 1
+    assert approved(home)["permissions"]["git.commit"] == "block"
+
+
+@pytest.mark.parametrize("extra", ["private", "session", "permission", None])
+def test_review_unrelated_changes_separately(tmp_path: Path, extra: str | None) -> None:
+    from scripts.install import approved
+
+    repo = tmp_path / "ff"
+    home = tmp_path / "home"
+    home.mkdir()
+    (repo / "core").mkdir(parents=True)
+    session = repo / "core/session.md"
+    session.write_text("rules")
+    (repo / "local").mkdir()
+    profile = repo / "local/profile.json"
+    data = json.loads(Path("profile.example.json").read_text())
+    data.update(agents=["codex"], skills=[], private=[])
+    profile.write_text(json.dumps(data))
+    assert run(repo, home, "install", True, lambda _: "APPLY") == 0
+    before = approved(home)
+    data["cleanup"] = "extended"
+    if extra == "private":
+        data["private"] = ["/workspace/hidden"]
+    elif extra == "session":
+        session.write_text("new rules")
+    elif extra == "permission":
+        data["permissions"]["git.push"] = "block"
+    profile.write_text(json.dumps(data))
+    prompts: list[str] = []
+
+    def accept_once(prompt: str) -> str:
+        prompts.append(prompt)
+        return "APPLY" if len(prompts) == 1 else "no"
+
+    run(repo, home, "update", True, accept_once)
+    assert any("cleanup" in prompt for prompt in prompts)
+    if extra:
+        assert len(prompts) == 2
+        assert approved(home) == before
+    else:
+        assert len(prompts) == 1
+        assert approved(home)["cleanup"] == "extended"

@@ -1,5 +1,5 @@
 {
-  "github": ["gh","view search diff checks","create edit comment push merge","https://api.githubcopilot.com/mcp/readonly",""],
+  "github": ["gh","view search diff checks","create repo_create edit comment push merge","https://api.githubcopilot.com/mcp/readonly",""],
   "actions": ["gh","list view","rerun cancel dispatch","https://api.githubcopilot.com/mcp/x/actions/readonly",""],
   "jira": ["acli","view search","edit comment assign transition create delete bulk","",""],
   "confluence": ["","search view","create edit publish delete","https://mcp.atlassian.com/v2/mcp",""],

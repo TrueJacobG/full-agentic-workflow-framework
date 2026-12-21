@@ -90,6 +90,10 @@ python3 -m scripts.cli install --apply
 python3 -m scripts.cli doctor
 ```
 
+To enable `gh repo create`, ask your agent to configure `github.repo_create`. Existing profiles block it until enabled. With the Codex hook, choose `allow` to delegate this operation because the hook denies `ask`. Repository creation, pull requests and pushes have separate permissions.
+
+Ask your agent to change any editable FF setting. For example, “Ask me before pushing instead of blocking pushes.” The agent shows the lasting effect and asks once, then applies and checks the approved update. A single policy prompt covers all files shown in that update. Unrelated changes and conflicts need separate review. Mandatory restrictions remain in force. See [Changing FF policy](core/workflow.md#changing-ff-policy).
+
 The preview lists paths, operations and changes to the applied policy. On the first install, review every conflict and type `APPLY` once for all selected clients. Any other answer cancels the entire installation. Later policy changes still require individual review. Review the [hook formats](agents/hooks.md) and [security limits](security/README.md) before enabling hooks. Existing hook settings require manual reconciliation. Use `python3 -m scripts.cli policy` privately to check active restrictions. Keep its output off public tickets and logs.
 
 Integrate preserves existing regular instruction text and refuses collisions with skills or links. Resolve conflicts first. Replace can replace selected symlinks without reading their targets. Backups preserve the link itself. Keep its original target. Changes to managed files outside FF stop automatic updates. Deselecting a client or skill proposes restoring its original files. Doctor checks file drift, availability and pending changes. Use ff-doctor for the broader guided checks.

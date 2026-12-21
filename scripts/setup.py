@@ -15,6 +15,7 @@ HIGH_IMPACT = {
     "publish",
     "submit",
     "merge",
+    "repo_create",
     "push",
     "bulk",
     "configure",

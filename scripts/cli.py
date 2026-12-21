@@ -84,7 +84,7 @@ def locations(data: dict[str, Any], key: str) -> list[Path]:
 
 def conflicts(
     home: Path, changes: Changes, previous: dict[str, Any], data: dict[str, Any]
-) -> list[str]:
+) -> tuple[list[str], bool]:
     managed = state(home)
     prompts = []
     for path, old in changes.before.items():
@@ -94,6 +94,7 @@ def conflicts(
             or (data["mode"] == "replace" and previous.get("mode") == "integrate")
         ):
             prompts.append(f"Reconcile existing {name} in {data['mode']} mode")
+    reconciliations = len(prompts)
     if previous:
         before = previous["permissions"]
         after = data["permissions"]
@@ -102,22 +103,10 @@ def conflicts(
                 prompts.append(
                     f"{key} from {before.get(key, 'unset')} to {after.get(key, 'unset')}"
                 )
-        for key in (
-            "private",
-            "exceptions",
-            "hooks",
-            "roots",
-            "vaults",
-            "upstream",
-            "mcp_bindings",
-            "enforce_style",
-            "repositories",
-            "repo_worktrees",
-            "environment",
-        ):
+        for key in sorted((previous.keys() | data.keys()) - {"permissions"}):
             if previous.get(key) != data.get(key):
                 prompts.append(f"Review changes to {key} in the local profile")
-    return prompts
+    return prompts, not reconciliations and len(prompts) == 1
 
 
 def missing_controls(keys: Iterable[str], policy_text: str) -> list[str]:
@@ -130,6 +119,7 @@ def run(
     local = repo / "local"
     prompts: list[str] = []
     initial_install = False
+    single_policy = False
     if action == "policy":
         current = approved(home)
         validate(current)
@@ -297,7 +287,17 @@ def run(
         remove = set(extra)
         changes.update(extra)
         changes.before.update(extra.before)
-        prompts = conflicts(home, changes, previous, data)
+        prompts, one_setting = conflicts(home, changes, previous, data)
+        # Re-render the applied profile to detect pending framework changes,
+        # including edits in the same file as the new profile fingerprint.
+        single_policy = (
+            action == "update"
+            and one_setting
+            and guard == current
+            and not remove
+            and previous.get("upstream") == data.get("upstream")
+            and not plan(home, render(repo, home, previous, current), previous["mode"])
+        )
         print(
             "Review permissions, shared skills, external vault access and hooks separately. Markdown does not enforce policy."
         )
@@ -329,6 +329,7 @@ def run(
         return 0
     if (
         commit
+        and not single_policy
         and not initial_install
         and any(
             ask(prompt + ". Type APPLY to accept: ") != "APPLY" for prompt in prompts
@@ -341,6 +342,8 @@ def run(
         if initial_install
         else "After reviewing the files and preflight, type APPLY: "
     )
+    if single_policy:
+        confirmation = f"{prompts[0]}. Type APPLY to apply all changes shown: "
     if commit and ask(confirmation) == "APPLY":
         if action == "rollback":
             verified(home, guard)
@@ -348,8 +351,12 @@ def run(
             freeze(repo, home, guard)
         apply(home, changes, remove, None if action == "uninstall" else data, guard)
         print("Managed files updated. Restart clients and verify.")
-    elif commit and initial_install:
-        print("Installation cancelled. No changes applied.")
+    elif commit and (initial_install or single_policy):
+        print(
+            "Installation cancelled. No changes applied."
+            if initial_install
+            else "Update cancelled. No changes applied."
+        )
         return 1
     else:
         print("Preview only.")
