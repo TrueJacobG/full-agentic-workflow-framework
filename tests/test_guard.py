@@ -376,3 +376,55 @@ def test_staging_independent_of_commit(tmp_path: Path) -> None:
     assert blocked("git restore -SW file")
     assert not blocked("gh pr create --head topic")
     assert blocked("gh pr create --title --head")
+
+
+@pytest.mark.parametrize(
+    ("arguments", "permissions", "expected"),
+    [
+        ("create demo --private", {"github.repo_create": "ask"}, "ask"),
+        ("create demo --public", {"github.repo_create": "block"}, "block"),
+        ("create demo --internal", {"github": "block"}, "block"),
+        ("create demo --private", {}, "allow"),
+        ("create demo --private --source=. --push", {}, "block"),
+        (
+            "create demo --public --push=true",
+            {"git.push": "allow", "github.push": "ask"},
+            "ask",
+        ),
+        ("create demo --private --source=. --push", {"git.push": "allow"}, "allow"),
+        ("create", {}, "block"),
+        ("create", {"git.push": "allow"}, "allow"),
+        ("create --description --private", {}, "block"),
+        ("delete demo", {}, "block"),
+        ("create demo --private --admin", {}, "block"),
+    ],
+)
+def test_repository_creation(
+    arguments: str, permissions: dict[str, str], expected: str
+) -> None:
+    from scripts.commands import shell_rule
+
+    policy = {
+        "github.repo_create": "allow",
+        "git.push": "block",
+        "github.push": "allow",
+    }
+    policy.update(permissions)
+    assert shell_rule("gh repo " + arguments, Path.cwd(), policy, {}) == expected
+
+
+def test_codex_repository_creation_requires_explicit_delegation() -> None:
+    profile = json.loads(Path("profile.example.json").read_text())
+    policy = profile["permissions"]
+    policy["github.create"] = "allow"
+    event = {"tool_input": {"command": "gh repo create demo --private"}}
+    denied = evaluate("codex", event, profile)["hookSpecificOutput"]
+    assert denied["permissionDecision"] == "deny"
+    assert "editable FF" in denied["permissionDecisionReason"]
+    policy["github.repo_create"] = "ask"
+    assert (
+        evaluate("codex", event, profile)["hookSpecificOutput"]["permissionDecision"]
+        == "deny"
+    )
+    policy["github.repo_create"] = "allow"
+    assert evaluate("codex", event, profile) == {}

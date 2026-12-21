@@ -11,6 +11,15 @@ Use only the settings from the approved client instructions. Consult local/index
 
 For intermittent symptoms separate evidence from possible causes. If the symptom disappears, report what remains unknown and agree on the next observation before making a speculative change. When an approach has failed twice, stop repeating it. Summarize what failed, reconsider the assumption and ask the user one specific question that could unblock progress. Stop earlier for a missing decision, protected operation or safety risk.
 
+## Changing FF policy
+
+When the user asks to adjust FF or an editable rule prevents their requested work, check the applied policy and the controlling rule, including group restrictions. Use ff-personalize when selected. This procedure also works without optional skills. When the client can prompt for an `ask` decision, request action approval only unless the user wants a lasting change. The Codex hook denies `ask`. If it prevents the requested work, explain the ongoing access `allow` would grant before offering that change. Never offer to bypass mandatory controls, employer rules, protected paths, explicit user limits or native client restrictions.
+
+1. Treat a single editable setting as routine. Privately show the current and proposed values, scope, lasting effect, affected clients and how to undo it. Prefer `ask` where supported. Ask once, for example “Change git.push from block to ask for future pushes and update your managed clients?” Count explicit consent to that exact change once. On refusal or ambiguity leave it unchanged.
+2. In the approved FF checkout, edit only that setting in `local/profile.json`. Preserve existing edits. Preview with `python3 -m scripts.cli update`. Compare the full preview and managed file changes against consent. Stop for drift, unrelated changes, new conflicts or broader access. Resolve each new decision separately. If cancelled, undo only your pending edit when safe.
+3. For an existing installation, the agent may relay the user's explicit approval at the matching `python3 -m scripts.cli update --apply` prompt. Check the actual changes before entering `APPLY`. Never auto-answer prompts, approve a different change or reuse consent for installation, verification or the blocked action.
+4. Recheck `python3 -m scripts.cli policy` privately and run doctor. Verify affected clients in fresh sessions as needed. Report pending verification. Resume only when the effective rules and action authorization allow it. To revert, review the reverse change the same way.
+
 ## Size and planning
 
 XS covers an established routine. Run its procedure and verify. S is a small isolated edit. Confirm scope and one check. M is a feature with an agreed implementation and test plan. L spans boundaries and needs decomposition and independent review. XL spans sessions or repositories and needs coordination and checkpoints. For S through XL ask one short confirmation with the size. Combine it with plan approval when the plan is already clear. Reassess unexpected scope changes. Respect manual model selection. Suggest balanced medium for XS, balanced high for S/M, flagship medium for L and flagship high for XL on request.
@@ -42,6 +51,8 @@ Follow the chosen cleanup scope. Proportional means improve names, guard clauses
 ## Review and delivery
 
 For routine changes verify the result. For other code request independent review when available. For authentication, security, payments, data, migrations, dependencies or substantial logic use three independent perspectives on the diff. Check simplicity, behavior against requirements, and idiomatic implementation. Share only relevant context. Fix material findings and reverify. Never claim independence when reviewers are unavailable. Stop before mandatory gates you cannot satisfy.
+
+For `gh repo create`, check `github.repo_create` separately from PR creation. If absent or blocked by an editable rule, offer to configure it. Confirm the intended owner, name and visibility from the request or ask for missing details. Use explicit visibility and omit `--push` unless separately authorized.
 
 Check staging, commit, push, opening a PR and merge independently. The current request can narrow every permission. “No commit, no push” applies across shell commands, provider tools, automation and delegates until the user expressly changes it. Never infer delivery approval from implementation approval. Ask before an operation with additional effects. See security/README.md for actual enforcement limits.
 

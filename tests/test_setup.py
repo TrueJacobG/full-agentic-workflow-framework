@@ -223,6 +223,7 @@ def test_sensitive_delegation() -> None:
         ("stripe", "refund"),
         ("expo", "publish"),
         ("github", "merge"),
+        ("github", "repo_create"),
     ]:
         assert (
             permissions(Path.cwd(), name, "delegate", lambda q: "")[name + "." + op]

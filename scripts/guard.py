@@ -32,7 +32,7 @@ from .policy import (
 )
 from .project import project_ask
 
-REASON = "FF denied this action. Check the local policy and client controls."
+REASON = "FF denied this action. Check the applied policy and client controls. If an editable FF rule is responsible, offer a policy change with user consent."
 PATH_SEPARATORS = r"[=<>@\s()`;&|]+"
 READ_TOOL = re.compile(r"(?:^|_)(?:read|view|list|search|grep|glob|find|ls)(?:_|$)")
 WRITE_TOOL = re.compile(r"write|edit|patch|delete|create|update|replace|move|remove")
@@ -41,7 +41,7 @@ WRITE_TOOL = re.compile(r"write|edit|patch|delete|create|update|replace|move|rem
 def deny(agent: str, ask: bool = False) -> dict[str, Any]:
     verdict = "ask" if ask and agent != "codex" else "deny"
     reason = (
-        "FF requires confirmation. Use an approved route or perform this action yourself."
+        "FF requires confirmation. Use an approved confirmation route. If unavailable, explain the limitation and offer to review editable FF settings."
         if ask
         else REASON
     )

@@ -1,7 +1,7 @@
 # Enforce the selected boundary
 
 1. Read the applicable client section in agents/compatibility.md. Record managed restrictions before changing user settings. Leave managed settings intact. A user preference can narrow these restrictions.
-2. For each group offer disabled, read only, confirm writes, delegated or custom. Record individual decisions as allow, ask or block in permissions. A blocked group wins. Unlisted integration operations are blocked for off, read and custom. Confirm and delegated presets request confirmation. Keep high-impact operations such as publishing, refunds and deletion on ask unless the user approves each separately. For legacy profiles review missing fallback rules before enabling a connection. Ask about existing conflicts one at a time. Never use a prompt to bypass a block.
+2. For each group offer disabled, read only, confirm writes, delegated or custom. Record individual decisions as allow, ask or block in permissions. A blocked group wins. Unlisted integration operations are blocked for off, read and custom. Confirm and delegated presets request confirmation. Keep high-impact operations such as publishing, refunds and deletion on ask unless the user approves each separately. For legacy profiles review missing fallback rules before enabling a connection. Ask about existing conflicts one at a time. Keep blocked actions stopped. For editable rules offer the [policy change procedure](../core/workflow.md#changing-ff-policy). Approval changes the setting only.
 3. Restrict actual capabilities first. Use provider identities with narrow scopes, native permission rules, sandbox roots, restricted egress and tool allowlists. Cover shell, alternate clients, browser, delegated processes and plugins. If a desired limit has no enforceable equivalent, leave that capability disconnected. Do not rely on an agent reading JSON.
 4. Use [the hook guide](../agents/hooks.md) for managed or manual registration of a frozen guard. Preserve existing matchers and hooks. Review the rendered command and clean environment before enabling it. Save original non-sensitive registrations separately. Avoid duplicate hooks.
 5. Check with harmless disposable fixtures in a fresh session. Confirm a denial for a protected dummy path, a blocked synthetic tool and an unauthorized write through every enabled channel. Confirm an allowed read still works. Restart and retest. Document evidence, unsupported paths and residual risks in local controls. Do not test by attempting real production changes.
@@ -51,11 +51,14 @@ An edit that replaces part of a file may stop inside an open JSX element. The ch
 | Stage selected files | git.add |
 | Commit | git.commit |
 | Push | git.push, plus github.push for provider writes |
+| Create a GitHub repository | github.repo_create |
 | Open a pull request | github.create |
 | Merge or enable automatic merge | github.merge |
 | Commit or push in a command that runs other commands first | git.chain, off by default |
 | Stage everything: `git add .`, `-A`, `-u`, `:/`, a pathspec that covers the current directory, or `git commit -a` | git.stage_all, off by default |
 | Name an AI tool in commit or PR text, such as a `Co-Authored-By` trailer or a "Generated with" footer | git.ai_attribution, off by default |
+
+For [gh repo create](https://cli.github.com/manual/gh_repo_create), set `github.repo_create` separately. A missing setting blocks creation. The delegated GitHub preset asks by default. Specify the approved owner, name and visibility. FF also checks push permissions for `--push` or when no explicit visibility flag is present because interactive creation can publish local commits. Other repository writes remain blocked.
 
 The extra permissions default to block, and a missing key counts as block. A custom delivery choice asks about each. A blocked `git` group or an employer block on any of them wins.
 

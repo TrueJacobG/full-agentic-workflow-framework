@@ -629,11 +629,25 @@ def action(tokens: list[str], shell: Shell) -> str:
                 policy, pack + "." + (args[0] if args else "unknown"), "block"
             )
         if name == "gh" and args:
+            if "--admin" in args:
+                return "block"
+            if args[:2] == ["repo", "create"]:
+                create = opt_in(policy, "github.repo_create")
+                # Interactive creation can also offer to push local commits.
+                visibility = {"--public", "--private", "--internal"}
+                # A preceding option may consume a flag-looking value.
+                explicit = any(
+                    arg in visibility and (not prior.startswith("-") or "=" in prior)
+                    for prior, arg in zip(args[1:], args[2:], strict=False)
+                )
+                if not explicit or any(
+                    arg.partition("=")[0] == "--push" for arg in args
+                ):
+                    return strictest([create, decision(policy, "github.push")])
+                return create
             if args[0] in {"release", "secret", "issue", "repo", "api"} and (
                 len(args) < 2 or args[1] not in {"list", "view", "status"}
             ):
-                return "block"
-            if "--admin" in args:
                 return "block"
             if args[0] == "search":
                 return configured(policy, "github.search", "block")
