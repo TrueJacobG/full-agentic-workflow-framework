@@ -520,6 +520,8 @@ def git_rule(args: list[str], shell: Shell) -> str:
     if not args or args[0] in {"--version", "--help"}:
         return "allow"
     op, *flags = args
+    if op == "tag" and (not flags or flags in (["--list"], ["-l"])):
+        return configured(policy, "git.tag")
     if git_blocked(op, flags, shell, cwd) or op not in KNOWN_GIT:
         return "block"
     levels = [configured(policy, "git." + op)]
@@ -558,6 +560,24 @@ def git_rule(args: list[str], shell: Shell) -> str:
     return strictest(levels)
 
 
+def metadata_rule(args: list[str], policy: dict[str, str]) -> str:
+    if args and re.fullmatch(r"[A-Za-z0-9_.][A-Za-z0-9_./-]*", args[0]):
+        args = args[1:]
+    levels = []
+    while args:
+        flag, sep, _ = args[0].partition("=")
+        if flag in {"--description", "-d"}:
+            levels.append(opt_in(policy, "github.description"))
+        elif flag in {"--add-topic", "--remove-topic"}:
+            levels.append(opt_in(policy, "github.topics"))
+        else:
+            return "block"
+        if not sep and (len(args) < 2 or args[1].startswith("-")):
+            return "block"
+        args = args[1 if sep else 2 :]
+    return strictest(levels) if levels else "block"
+
+
 def action(tokens: list[str], shell: Shell) -> str:
     policy = shell.policy
     for i, word in enumerate(tokens):
@@ -566,6 +586,13 @@ def action(tokens: list[str], shell: Shell) -> str:
         if name == "git":
             return git_rule(args, shell)
         if name in {"docker", "docker-compose"}:
+            if "push" in args or any(
+                a.partition("=")[0] == "--push"
+                or "type=registry" in a
+                or "push=true" in a
+                for a in args
+            ):
+                return "block"
             if "down" in args and any(
                 x == "--volumes" or re.fullmatch("-[a-z]*v[a-z]*", x) for x in args
             ):
@@ -587,6 +614,7 @@ def action(tokens: list[str], shell: Shell) -> str:
                             "down",
                             "stop",
                             "build",
+                            "logs",
                             "rm",
                         }
                     ),
@@ -614,6 +642,15 @@ def action(tokens: list[str], shell: Shell) -> str:
             "obsidian": "obsidian",
             "playwright": "playwright",
         }.get(name)
+        if name == "wrangler" and args[:1] == ["dev"]:
+            if any(
+                arg.partition("=")[0] in {"--remote", "-r", "--live-reload-remote"}
+                for arg in args
+            ):
+                return "block"
+            return opt_in(policy, "cloudflare.dev")
+        if name == "firebase" and args[:1] == ["emulators:start"]:
+            return opt_in(policy, "firebase.emulators")
         if pack == "obsidian" and any(
             k.partition(".")[0] in {"knowledge", "obsidian"} for k in policy
         ):
@@ -631,6 +668,21 @@ def action(tokens: list[str], shell: Shell) -> str:
         if name == "gh" and args:
             if "--admin" in args:
                 return "block"
+            if args[0] in {"repo", "issue", "release"} and args[1:2] in (
+                ["view"],
+                ["list"],
+            ):
+                return configured(policy, "github.view", "block")
+            if args[:2] == ["auth", "status"]:
+                if any(
+                    a.partition("=")[0] == "--show-token"
+                    or re.match(r"^-[^-][a-zA-Z]*t|^-t", a)
+                    for a in args
+                ):
+                    return "block"
+                return configured(policy, "github.view", "block")
+            if args[:2] == ["repo", "edit"]:
+                return metadata_rule(args[2:], policy)
             if args[:2] == ["repo", "create"]:
                 create = opt_in(policy, "github.repo_create")
                 # Interactive creation can also offer to push local commits.
@@ -696,11 +748,35 @@ def action(tokens: list[str], shell: Shell) -> str:
                     x in {"--frozen-lockfile", "--ignore-scripts", "--immutable"}
                     for x in args[1:]
                 )
-                return configured(
+                level = configured(
                     policy,
                     "dependencies.restore" if restore else "dependencies.add",
                     "ask",
                 )
+                risky = any(
+                    re.search(
+                        r"(?:^|@)(?:git[+:]|https?:|file:|github:|ssh:|link:|\.{0,2}/)",
+                        x,
+                    )
+                    or (
+                        "/" in x and not re.fullmatch(r"@[-\w.]+/[-\w.]+(?:@[^/]+)?", x)
+                    )
+                    or x.startswith(
+                        (
+                            "-f",
+                            "-g",
+                            "--global",
+                            "--registry",
+                            "--force",
+                            "git+",
+                            "http:",
+                            "https:",
+                            "file:",
+                        )
+                    )
+                    for x in args[1:]
+                )
+                return strictest([level, "ask"]) if risky else level
         if name == "acli" and args[:2] == ["jira", "workitem"] and len(args) > 2:
             verb = args[2]
             if (
@@ -758,7 +834,18 @@ def shell_rule(
         if any(Path(w).name in {"sh", "zsh", "bash", "dash"} for w in part) and any(
             re.fullmatch(r"-[a-zA-Z]*c[a-zA-Z]*", x) for x in part
         ):
-            return "block"
+            # Recognize only literal local test invocations. Dynamic shells stay opaque.
+            if not (
+                len(part) == 3
+                and part[0] in {"sh", "bash", "zsh", "dash"}
+                and part[1] in {"-c", "-lc"}
+                and re.fullmatch(
+                    r"(?:(?:npm|pnpm|yarn|bun) (?:run )?test|(?:python3? -m )?pytest)(?: [A-Za-z0-9_./:=+-]+)*",
+                    part[2],
+                )
+            ):
+                return "block"
+            part = shlex.split(part[2])
         shell = Shell(plain, where, policy, len(parts) > 1, env, tracked)
         result = strictest([action(part, shell), attribution_rule(part, shell)])
         if result == "block":

@@ -90,11 +90,39 @@ python3 -m scripts.cli install --apply
 python3 -m scripts.cli doctor
 ```
 
-To enable `gh repo create`, ask your agent to configure `github.repo_create`. Existing profiles block it until enabled. With the Codex hook, choose `allow` to delegate this operation because the hook denies `ask`. Repository creation, pull requests and pushes have separate permissions.
+## Permission presets
+
+Choose a preset during setup. Personal installations default to Balanced and work installations to Restricted. Existing profiles keep their current rules until you choose a preset. Individual settings, repository rules and employer restrictions still apply.
+
+| Preset | Ordinary dependencies and local development | Delivery for a requested implementation |
+| --- | --- | --- |
+| Autonomous | Allow | Merge after successful checks and required reviews |
+| Balanced | Allow | Open a PR and wait for merge authorization |
+| Restricted | Confirm | Confirm commits, pushes, PRs and merges |
+
+Review-only requests stay read-only. You can narrow any task, for example “keep this local”. Confirm consequential risks such as production writes or publication of private data. Presets set defaults for selected integrations only. Review the exact changes before switching, including any previous custom choices the preset would replace.
+
+To switch an existing installation, run these commands from the trusted checkout. Inspect the preview before each write. Use `balanced` or `restricted` instead of `autonomous` as needed.
+
+```sh
+python3 -m scripts.cli repair
+python3 -m scripts.cli repair --apply
+python3 -m scripts.cli preset --name autonomous
+python3 -m scripts.cli preset --name autonomous --apply
+python3 -m scripts.cli update
+python3 -m scripts.cli update --apply
+python3 -m scripts.cli doctor
+```
+
+Repair checks manually registered snapshots. Review changes in the guard code before activating a new revision. Skip the repair write if the preview found no changes. The preset command saves a draft. Only update activates that draft. Keep a private copy of custom settings for reversal. Restore those settings through a reviewed update before reverting to a guard that cannot read the new fields.
+
+The generated session omits the machine-wide integration list. Run `python3 -m scripts.cli policy --core` for general rules. Use `--pack github` for one selected provider or `--repo /absolute/primary` for the mapped repository. A repository entry may include an optional `packs` list of selected IDs. These filters control context only. Enforcement uses the full applied policy.
+
+GitHub repository creation, descriptions, topics, pull requests and pushes have separate controls. For a one-time Codex shell approval see [confirmation and repair](agents/hooks.md#confirmation-and-repair).
 
 Ask your agent to change any editable FF setting. For example, “Ask me before pushing instead of blocking pushes.” The agent shows the lasting effect and asks once, then applies and checks the approved update. A single policy prompt covers all files shown in that update. Unrelated changes and conflicts need separate review. Mandatory restrictions remain in force. See [Changing FF policy](core/workflow.md#changing-ff-policy).
 
-The preview lists paths, operations and changes to the applied policy. On the first install, review every conflict and type `APPLY` once for all selected clients. Any other answer cancels the entire installation. Later policy changes still require individual review. Review the [hook formats](agents/hooks.md) and [security limits](security/README.md) before enabling hooks. Existing hook settings require manual reconciliation. Use `python3 -m scripts.cli policy` privately to check active restrictions. Keep its output off public tickets and logs.
+The preview lists paths, operations and changes to the applied policy. On the first install, review every conflict and type `APPLY` once for all selected clients. Any other answer cancels the entire installation. Later policy changes still require individual review. Review the [hook formats](agents/hooks.md) and [security limits](security/README.md) before enabling hooks. Unrecognized hook settings require manual reconciliation. Use `python3 -m scripts.cli policy` privately to check active restrictions. Keep its output off public tickets and logs.
 
 Integrate preserves existing regular instruction text and refuses collisions with skills or links. Resolve conflicts first. Replace can replace selected symlinks without reading their targets. Backups preserve the link itself. Keep its original target. Changes to managed files outside FF stop automatic updates. Deselecting a client or skill proposes restoring its original files. Doctor checks file drift, availability and pending changes. Use ff-doctor for the broader guided checks.
 
@@ -104,7 +132,7 @@ Configure delivery operations independently. Work defaults to human delivery. Re
 
 AI attribution in commit and pull request text, such as a `Co-Authored-By` trailer, is blocked by default. See [delivery controls](security/README.md#delivery-controls) for what the guard can and cannot see.
 
-Restart the clients after installation. Run the harmless checks in the [verification guide](security/README.md#verify-work-controls). An operator records each result privately. A missing client, failed check or stale confirmation keeps work mode unready. Personal mode reports verification gaps as warnings.
+Restart the clients after installation. Run the harmless checks in the [verification guide](security/README.md#verify-work-controls). For personal presets, doctor runs synthetic checks and verification requests one fresh-session confirmation per changed client. Work and legacy profiles retain the full checklist. A missing client, failed check or stale confirmation keeps work mode unready. Personal mode reports verification gaps as warnings.
 
 ```sh
 python3 -m scripts.cli verify --apply

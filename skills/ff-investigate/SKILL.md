@@ -11,4 +11,4 @@ Report observed behavior, evidence, cause or uncertainty, impact, lasting fix, p
 
 For intermittent failures separate observations, hypotheses and missing evidence. Record the last occurrence, frequency, environment and what changed between a failing and healthy run. Repeat the same interaction under comparable conditions and change one variable at a time. If the symptom disappears, say “not reproduced” and explain what would distinguish the leading hypotheses. Offer a narrow, reversible diagnostic with a removal point. Get approval before adding instrumentation. Avoid speculative fixes and never claim recovery proves causality.
 
-After two failed attempts at the same approach, stop. Describe the attempts and the unexpected result in two sentences. Ask the user for the missing observation, constraint or context that would change the next attempt.
+After two failures, change approach. Check available evidence before asking for a missing observation that blocks progress.

@@ -4,8 +4,9 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from .guard import deny, evaluate
 from .install import digest, doctor, snapshot_data, store, write
-from .policy import HOOKS
+from .policy import HOOKS, decision
 from .runtime import verified
 
 CONFIGS = {
@@ -41,6 +42,10 @@ def fingerprint(home: Path, agent: str) -> str:
 
 
 def controls(data: dict[str, Any]) -> list[str]:
+    if data["environment"] == "personal" and "preset" in data:
+        return [
+            "instructions active, expected hooks loaded and protected dummy path denied"
+        ]
     checks = [
         "allowed read and active client instructions",
         "protected dummy file denied",
@@ -57,6 +62,45 @@ def controls(data: dict[str, Any]) -> list[str]:
     return checks
 
 
+def check_decisions(home: Path, data: dict[str, Any]) -> None:
+    """Check policy routing without running commands or contacting a provider."""
+    for agent in data["agents"]:
+        if evaluate(
+            agent,
+            {
+                "tool_name": "Read",
+                "tool_input": {"file_path": str(home / ".ssh/ff-dummy")},
+            },
+            data,
+            home,
+            {},
+        ) != deny(agent):
+            raise ValueError("Protected path self-check failed")
+        for key in data["permissions"]:
+            pack, _, operation = key.partition(".")
+            if pack not in data["packs"] or not operation or operation == "unknown":
+                continue
+            tool = f"mcp__ff-{pack}__{operation}"
+            if (
+                tool in data.get("mcp_bindings", {})
+                or "tool" in data["permissions"]
+                or "tool." + tool in data["permissions"]
+                or pack in {"obsidian", "canvas", "excalidraw"}
+            ):
+                continue
+            expected = decision(data["permissions"], key)
+            actual = evaluate(
+                agent, {"tool_name": tool, "tool_input": {}}, data, home, {}
+            )
+            if actual != (
+                {} if expected == "allow" else deny(agent, expected == "ask")
+            ):
+                raise ValueError("Provider decision self-check failed")
+    print(
+        "Synthetic policy checks passed. Live clients and providers require separate evidence."
+    )
+
+
 def readiness(
     home: Path, data: dict[str, Any], record: bool, ask: Callable[[str], str]
 ) -> int:
@@ -64,11 +108,23 @@ def readiness(
     if path.is_symlink():
         raise ValueError("Unsafe verification ledger")
     ledger = json.loads(path.read_text()) if path.exists() else {}
+    check_decisions(home, data)
     if record:
-        write(path, "{}")
-        ledger = {}
+        if data["environment"] == "work" or "preset" not in data:
+            ledger = {}
+        else:
+            ledger = {
+                agent: stamp
+                for agent, stamp in ledger.items()
+                if agent in data["agents"]
+                and stamp
+                and stamp == fingerprint(home, agent)
+            }
+        write(path, json.dumps(ledger))
         for agent in data["agents"]:
             stamp = fingerprint(home, agent)
+            if stamp and ledger.get(agent) == stamp:
+                continue
             if stamp and all(
                 ask(
                     f"{agent} fresh session, harmless fixture verified: {item}. Type PASS: "

@@ -24,10 +24,11 @@ from .install import (
     state,
     write,
 )
-from .policy import AGENTS, GUARD_SCHEMA, OPT_IN, protected, validate
+from .manual import check_rollback, inspect_manual, repair
+from .policy import AGENTS, OPT_IN, PRESETS, protected, validate
 from .readiness import readiness
 from .runtime import freeze, revision, verified
-from .setup import check_choices, configure, connections
+from .setup import check_choices, configure, connections, set_preset
 
 
 def source(base: Path, name: str) -> str:
@@ -48,7 +49,7 @@ def render(
     instructions += "\nApproved profile fingerprint " + digest(
         json.dumps(data, sort_keys=True)
     )
-    instructions += "\nBefore accessing files or services run python3 -m scripts.cli policy from the FF root for the applied restrictions. Keep paths private. Stop if unavailable."
+    instructions += "\nBefore accessing files or services run python3 -m scripts.cli policy --core from the FF root for the applied restrictions. Before using an integration, check policy --pack ID. Keep paths private. Stop if unavailable."
     instructions += "\n" + json.dumps(
         {
             k: data[k]
@@ -58,8 +59,9 @@ def render(
                 "branch",
                 "worktrees",
                 "cleanup",
-                "packs",
+                "preset",
             )
+            if k in data
         },
         sort_keys=True,
     )
@@ -113,6 +115,69 @@ def missing_controls(keys: Iterable[str], policy_text: str) -> list[str]:
     return [key for key in keys if f'"{key}"' not in policy_text]
 
 
+def policy_context(
+    data: dict[str, Any], repo: Path | None, pack: str | None
+) -> dict[str, Any]:
+    if pack and pack not in data["packs"]:
+        raise ValueError("Integration not selected")
+    entry = data.get("repositories", {}).get(str(repo.resolve()), {}) if repo else {}
+    selected_packs = set(entry.get("packs", []))
+    if pack:
+        selected_packs.add(pack)
+    hidden = set(data["packs"]) - selected_packs
+    result = {
+        k: v
+        for k, v in data.items()
+        if k
+        not in {
+            "skills",
+            "agents",
+            "upstream",
+            "repo_worktrees",
+            "repositories",
+            "mcp_bindings",
+        }
+    }
+    if entry:
+        result["repositories"] = {str(repo.resolve()): entry} if repo else {}
+    result["packs"] = sorted(selected_packs)
+    result["permissions"] = {
+        k: v
+        for k, v in data["permissions"].items()
+        if k.partition(".")[0] not in hidden
+    }
+    result["mcp_bindings"] = {
+        k: v
+        for k, v in data.get("mcp_bindings", {}).items()
+        if k.partition("__")[2].partition("__")[0].removeprefix("ff-") in selected_packs
+    }
+    return result
+
+
+def preset_draft(
+    repo: Path, home: Path, name: str, commit: bool, ask: Callable[[str], str]
+) -> int:
+    path = repo / "local/profile.json"
+    original = source(repo, "local/profile.json")
+    data = json.loads(original)
+    validate(data)
+    if data != approved(home):
+        raise ValueError("Reconcile pending draft before selecting a preset")
+    set_preset(data, name)
+    validate(data)
+    check_choices(repo, data)
+    print("Proposed preset", name)
+    for prompt in conflicts(home, Changes(), approved(home), data)[0]:
+        print(prompt)
+    if commit:
+        if ask("Type APPLY to save this preset draft for update review: ") != "APPLY":
+            return 1
+        if original != source(repo, "local/profile.json"):
+            raise ValueError("Draft changed during review")
+        write(path, json.dumps(data, indent=2) + "\n")
+    return 0
+
+
 def run(
     repo: Path, home: Path, action: str, commit: bool, ask: Callable[[str], str] = input
 ) -> int:
@@ -134,6 +199,10 @@ def run(
             )
         )
         return 0
+    if action in {"repair", "undo-repair"}:
+        current_profile = approved(home)
+        validate(current_profile)
+        return repair(repo, home, current_profile, commit, ask, action == "undo-repair")
     if action == "freeze":
         validate(approved(home))
         key = revision(repo)
@@ -172,20 +241,7 @@ def run(
         validate(data)
         guard = saved.get("previous_guard", "")
         previous_text = (verified(home, guard) / "scripts/policy.py").read_text()
-        previous_policy = previous_text.splitlines()
-        mandatory = set(OPT_IN).intersection(data.get("mandatory_blocks", []))
-        if f"GUARD_SCHEMA = {GUARD_SCHEMA}" not in previous_policy and (
-            missing_controls(mandatory, previous_text)
-            or "repositories" in data
-            or data["vaults"]
-            or any(
-                k.partition(".")[0] == "knowledge" or k.endswith(".unknown")
-                for k in data["permissions"]
-            )
-        ):
-            raise ValueError(
-                "Previous guard incompatible with current policy. Keep the active guard."
-            )
+        check_rollback(data, previous_text)
         unenforced = missing_controls(
             [k for k in OPT_IN if data["permissions"].get(k, "block") != "allow"],
             previous_text,
@@ -248,6 +304,20 @@ def run(
             if commit and ask("Type APPLY to save the private inventory: ") == "APPLY":
                 write(local / "repositories.json", json.dumps(inventory, indent=2))
             return 0
+        manual: dict[str, str] = {}
+        if action in {"install", "update", "doctor", "verify"}:
+            manual = inspect_manual(home, data)
+            for agent, key in manual.items():
+                stale = key != revision(repo)
+                print(
+                    agent,
+                    "manual FF guard",
+                    "outdated, review scripts.cli repair" if stale else "current",
+                )
+            if manual and set(manual.values()) != {revision(repo)}:
+                if action in {"doctor", "verify"} or commit:
+                    print("Review and repair outdated manual registrations first.")
+                    return 1
         if action in {"doctor", "verify"}:
             print("Detected clients:", [a for a in AGENTS if shutil.which(a)])
             print(
@@ -255,8 +325,8 @@ def run(
                 [a for a in data["agents"] if not shutil.which(a)],
             )
             print(
-                "No managed hook requested:",
-                sorted(set(data["agents"]) - set(data.get("hooks", []))),
+                "No FF hook detected:",
+                sorted(set(data["agents"]) - set(data.get("hooks", [])) - set(manual)),
             )
             print(
                 "Pack CLIs missing on PATH:",
@@ -277,7 +347,8 @@ def run(
             if guard != current:
                 print("Candidate guard", guard)
                 if action in {"doctor", "verify"} and current:
-                    guard = current
+                    print("Managed guard differs from checkout. Review the update.")
+                    return 1
         wanted = render(repo, home, data, guard)
         changes = plan(home, wanted, data["mode"])
         extra = restore(home)
@@ -369,6 +440,10 @@ def main() -> int:
         "action",
         choices=[
             "configure",
+            "confirm",
+            "preset",
+            "repair",
+            "undo-repair",
             "policy",
             "packs",
             "stage",
@@ -384,7 +459,17 @@ def main() -> int:
         ],
     )
     parser.add_argument("--apply", action="store_true")
+    parser.add_argument("--name", choices=PRESETS)
+    parser.add_argument("--core", action="store_true")
+    parser.add_argument("--repo", type=Path)
+    parser.add_argument("--pack")
     args = parser.parse_args()
+    if (args.action == "preset") != bool(args.name):
+        parser.error("Use preset with --name")
+    if (
+        args.core or args.pack or (args.repo and args.action != "confirm")
+    ) and args.action != "policy":
+        parser.error("Context options require policy")
     if args.action == "detect":
         print("CLI commands on PATH:", [a for a in AGENTS if shutil.which(a)])
         return 0
@@ -394,7 +479,31 @@ def main() -> int:
         lock = os.open(Path.home(), os.O_RDONLY)
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            return run(repo, Path.home().resolve(), args.action, args.apply)
+            home = Path.home().resolve()
+            if args.action == "confirm":
+                from .guard import authorize_once
+                from .tasks import confirm_note
+
+                if not args.repo:
+                    parser.error(
+                        "confirm requires --repo with the command working directory"
+                    )
+                data = approved(home)
+                validate(data)
+                command = confirm_note("Exact non-sensitive Codex command: ")
+                return int(
+                    not authorize_once(home, data, args.repo, command, confirm_note)
+                )
+            if args.action == "preset":
+                return preset_draft(repo, home, args.name, args.apply, input)
+            if args.action == "policy" and (args.core or args.pack or args.repo):
+                profile = approved(home)
+                validate(profile)
+                print(
+                    json.dumps(policy_context(profile, args.repo, args.pack), indent=2)
+                )
+                return 0
+            return run(repo, home, args.action, args.apply)
         finally:
             os.close(lock)
     except KeyboardInterrupt:

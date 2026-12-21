@@ -1,5 +1,5 @@
 {
-  "github": ["gh","view search diff checks","create repo_create edit comment push merge","https://api.githubcopilot.com/mcp/readonly",""],
+  "github": ["gh","view search diff checks","create repo_create description topics edit comment push merge","https://api.githubcopilot.com/mcp/readonly",""],
   "actions": ["gh","list view","rerun cancel dispatch","https://api.githubcopilot.com/mcp/x/actions/readonly",""],
   "jira": ["acli","view search","edit comment assign transition create delete bulk","",""],
   "confluence": ["","search view","create edit publish delete","https://mcp.atlassian.com/v2/mcp",""],
@@ -12,9 +12,9 @@
   "canvas": ["","read","write","","json-canvas"],
   "excalidraw": ["","read","write export","",""],
   "context7": ["","search docs","","https://mcp.context7.com/mcp","context7-mcp"],
-  "cloudflare": ["cf","docs list status","logs deploy edit delete","https://docs.mcp.cloudflare.com/mcp","cloudflare workers-best-practices wrangler durable-objects agents-sdk web-perf"],
+  "cloudflare": ["cf","docs list status","logs dev deploy edit delete","https://docs.mcp.cloudflare.com/mcp","cloudflare workers-best-practices wrangler durable-objects agents-sdk web-perf"],
   "neon": ["neonctl","list describe","query branch migrate delete","",""],
-  "firebase": ["firebase","list describe","deploy edit delete","",""],
+  "firebase": ["firebase","list describe","emulators deploy edit delete","",""],
   "honeycomb": ["","list","query export edit","https://mcp.honeycomb.io/mcp",""],
   "betterstack": ["","status list","query acknowledge edit","https://mcp.betterstack.com/readonly",""],
   "linearb": ["","list view","export edit","",""],
@@ -25,6 +25,6 @@
   "maestro": ["maestro","list","test record","",""],
   "playwright": ["playwright","inspect","test download upload","",""],
   "browser": ["","view","navigate submit download","",""],
-  "docker": ["docker","list inspect","start stop build delete","",""],
+  "docker": ["docker","list inspect","start stop build logs delete","",""],
   "colima": ["colima","list status","start stop delete","",""]
 }

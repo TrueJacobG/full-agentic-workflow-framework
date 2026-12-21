@@ -68,6 +68,8 @@ def test_session(tmp_path: Path) -> None:
         "",
         "obsidian",
         "APPLY",
+        "balanced",
+        "APPLY",
         "delegate",
         "",
         "APPLY",
@@ -84,6 +86,9 @@ def test_session(tmp_path: Path) -> None:
     (home / "app/.git").mkdir(parents=True)
     call(*command, "discover", "--apply", stdin="APPLY\n")
     call(*command, "install", "--apply", stdin="APPLY\n")
+    assert "obsidian" not in call(*command, "policy", "--core")
+    assert "obsidian" in call(*command, "policy", "--pack", "obsidian")
+    assert "Proposed preset" in call(*command, "preset", "--name", "autonomous")
     select = (
         "-m",
         "scripts.standards",
