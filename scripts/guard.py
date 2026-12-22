@@ -16,6 +16,7 @@ from .commands import (
     lead_index,
     placements,
     possible_directories,
+    quotes_may_mislead,
     reads_only,
     shell_rule,
     strictest,
@@ -107,6 +108,7 @@ class Scope:
         parts = tokenize(text)
         spots = placements(text, parts, self.base, env)
         anywhere = possible_directories(text, self.base, env)
+        plain = not quotes_may_mislead(text, parts)
         moved = False
         for part, (cwd, tracked) in zip(parts, spots, strict=True):
             bases: list[Path] | None = [cwd]
@@ -120,7 +122,7 @@ class Scope:
                 if part[0] in {"cd", "pushd"} or reads_only(shlex.join(part))
                 else "shell"
             )
-            for word in words_naming_files(part, cwd):
+            for word in words_naming_files(part, cwd) if plain else part:
                 candidates = {
                     word,
                     *re.split(PATH_SEPARATORS, word),

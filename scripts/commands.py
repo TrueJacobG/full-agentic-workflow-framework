@@ -69,9 +69,26 @@ VALUE_OPTIONS = {
     "--body-file",
 }
 DIRECTORY_WORDS = {"cd", "pushd"}
-# These can move the shell, or hide a move, in ways the words do not show.
-HIDES_DIRECTORY = {"eval", "source", ".", "{", "function", "trap", "chdir"}
-LOOPS = {"for", "while", "until", "select", "repeat"}
+# With one of these anywhere, the words do not show where the shell goes: it can
+# loop, move under another name, or run text as commands.
+HIDES_DIRECTORY = {
+    "for",
+    "foreach",
+    "while",
+    "until",
+    "select",
+    "repeat",
+    "eval",
+    "source",
+    "builtin",
+    "command",
+    "function",
+    "alias",
+    "trap",
+    "setopt",
+    "chdir",
+}
+EMPTY_PARENTHESES = re.compile(r"\(\s*\)")
 # Verbs with no rule of their own. Each can come before a word that does have one.
 DOCKER_UNLISTED = {
     "run",
@@ -309,6 +326,16 @@ def changes_head(part: list[str]) -> bool:
     return False
 
 
+def quotes_may_mislead(text: str, parts: list[list[str]]) -> bool:
+    """Whether a quote here may pair up where a shell would not pair it.
+
+    That hides a real command inside what looks like one quoted word.
+    """
+    return any(mark in text for mark in ("<<", "$'", "${")) or any(
+        word.startswith("#") for part in parts for word in part
+    )
+
+
 def possible_directories(
     text: str, start: Path, env: Mapping[str, str]
 ) -> list[Path] | None:
@@ -318,32 +345,41 @@ def possible_directories(
     checked against all of these, so none of them can hide a protected file.
     """
     pairs = lexed(text)
-    # Quotes in a heredoc body can pair up around a real command and hide it.
+    if pairs is None:
+        return None
+    parts = [part for part, _ in pairs]
+    words = {word for part in parts for word in part}
     if (
-        pairs is None
-        or "<<" in text
+        # A quote left open at the end of a line can swallow the next command.
+        any(lexed(line) is None for line in text.split("\n"))
+        or quotes_may_mislead(text, parts)
         or SUBSTITUTION.search(text)
+        or EMPTY_PARENTHESES.search(text)
+        or "CDPATH" in env
+        or "cdpath" in text.lower()
+        or "autocd" in text.lower()
+        or HIDES_DIRECTORY.intersection(words)
+        or any(word.startswith("{") for word in words)
         or any(separator == "&" for _, separator in pairs)
     ):
         return None
-    cdpath = "CDPATH" in env or any(
-        w.startswith("CDPATH=") for part, _ in pairs for w in part
-    )
     found = [start]
-    looped = False
-    for part, _ in pairs:
+    for part in parts:
         index = lead_index(part)
         word = part[index] if index < len(part) else ""
-        # A cd behind another word, or one that a shell feature can hide.
-        if word in HIDES_DIRECTORY or DIRECTORY_WORDS.intersection(part[index + 1 :]):
+        # ". file" and "$name" run what the words do not show. A cd that does not
+        # lead its part is behind a word such as "then".
+        if (
+            word == "."
+            or word.startswith("$")
+            or DIRECTORY_WORDS.intersection(part[index + 1 :])
+        ):
             return None
-        looped = looped or word in LOOPS
         if word not in DIRECTORY_WORDS:
             continue
-        # In a loop, a relative cd can repeat.
-        if looped or index:
+        if index:
             return None
-        for target in [moved_to(part[1:], where, cdpath) for where in found]:
+        for target in [moved_to(part[1:], where, False) for where in found]:
             if target is None:
                 return None
             if target not in found:
@@ -354,8 +390,9 @@ def possible_directories(
 
 
 def is_message_text(value: str) -> bool:
-    # A substitution runs, and a redirect names a file.
-    return not (value.startswith(("<", ">")) or "$" in value or "`" in value)
+    # A substitution runs, a redirect names a file and braces make more words. The
+    # words no longer show whether these were quoted, so none of them is skipped.
+    return not any(mark in value for mark in "<>{}$`")
 
 
 def words_naming_files(part: list[str], cwd: Path) -> list[str]:
@@ -745,7 +782,6 @@ def action(tokens: list[str], shell: Shell) -> str:
                             "build",
                             "logs",
                             "rm",
-                            "pull",
                         }
                         | DOCKER_UNLISTED
                     ),
@@ -757,11 +793,15 @@ def action(tokens: list[str], shell: Shell) -> str:
                 # Only as the first word: "--log-level info" is not this command.
                 if args[:1] in (["info"], ["version"]):
                     op = "ls"
-                # A download asks, unless a rule of its own says otherwise.
-                if op == "pull" and not (
-                    "docker.pull" in policy or policy.get("docker") == "block"
+                # A download asks, unless a rule of its own says otherwise. Only the
+                # leading words count: "compose -p pull run" downloads nothing.
+                if args[:1] == ["pull"] or args[:2] in (
+                    ["image", "pull"],
+                    ["compose", "pull"],
                 ):
-                    return "ask"
+                    if not ("docker.pull" in policy or policy.get("docker") == "block"):
+                        return "ask"
+                    op = "pull"
                 verb = {
                     "up": "start",
                     "down": "stop",
