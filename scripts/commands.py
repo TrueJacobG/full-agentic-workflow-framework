@@ -46,6 +46,7 @@ REMOTE_CHANGES = (
 GIT_MESSAGES = {"commit", "merge"}
 GH_MESSAGES = {"create", "edit", "merge"}
 END = ""
+DOCKER_HOST_VERBS = {"run", "exec", "create", "cp"}
 # Verbs with no rule of their own. Each can come before a word that does have one.
 DOCKER_UNLISTED = {
     "run",
@@ -639,6 +640,9 @@ def action(tokens: list[str], shell: Shell) -> str:
                     ),
                     "unknown",
                 )
+                # An option can take a harmless word, as in "compose -p ls run". Any
+                # verb that can reach the host therefore counts wherever it stands.
+                op = next((v for v in args if v in DOCKER_HOST_VERBS), op)
                 verb = {
                     "up": "start",
                     "down": "stop",

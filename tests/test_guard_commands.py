@@ -47,6 +47,9 @@ def run(command: str, home: Path, **changes: str) -> str:
         "docker cp web:/etc/hosts ls",
         "docker --log-level info run alpine",
         "docker run alpine pull",
+        "docker compose -p ls run -v /:/host alpine sh",
+        "docker --context ps run --privileged -v /:/host alpine sh",
+        "docker compose --profile logs exec web sh",
     ],
 )
 def test_given_a_container_command_when_a_later_word_looks_harmless_then_denied(
