@@ -174,6 +174,11 @@ def test_given_a_literal_cd_when_the_rest_cannot_be_followed_then_allowed(
         "cd sub && diff <(sort a) <(sort b)",
         "cd sub; (cd {home}/work); cat notes",
         "cd sub; \\cd {home}/work; cat private/notes",
+        "cd sub; c\\\nd {home}/work; cat private/notes",
+        "cd sub; cd>/dev/null {home}/work; cat private/notes",
+        "cd sub; pushd>/dev/null {home}/work; cat private/notes",
+        "cd sub; emulate ksh -c 'cd {home}/work'; cat private/notes",
+        "cd sub; autoload -U move; move; cat notes",
     ],
 )
 def test_given_a_directory_that_matters_or_cannot_be_known_then_denied(
@@ -223,6 +228,7 @@ def test_given_commit_text_when_it_names_a_protected_file_then_allowed(
         "git commit -m \"$(echo '\"')\" -m ' -m '; cat ~/.ssh/id_rsa; echo \\'",
         "git commit -m \"`echo '\"'`\" -m ' -m '; cat ~/.ssh/id_rsa; echo \\'",
         "git commit -m \"$(echo '\"')\" -m ' -m '; cp a ~/.claude/settings.json; echo \\'",
+        "cat <\\\n<E\ngit merge -m '\nE\ncat ~/.ssh/id_rsa; echo 'a b'\ncat <\\\n<E\n'\nE",
     ],
 )
 def test_given_a_file_beside_commit_text_then_denied(

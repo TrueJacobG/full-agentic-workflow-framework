@@ -107,8 +107,8 @@ class Scope:
         text = re.sub(STREAM_COPY, " ", joined(command))
         parts = tokenize(text)
         spots = placements(text, parts, self.base, env)
-        anywhere = possible_directories(text, self.base, env)
-        plain = not quotes_may_mislead(text)
+        anywhere = possible_directories(command, self.base, env)
+        plain = not quotes_may_mislead(command)
         moved = False
         for part, (cwd, tracked) in zip(parts, spots, strict=True):
             bases: list[Path] | None = [cwd]

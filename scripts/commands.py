@@ -79,6 +79,8 @@ HIDES_DIRECTORY = {
     "select",
     "repeat",
     "eval",
+    "emulate",
+    "autoload",
     "source",
     "builtin",
     "command",
@@ -344,9 +346,10 @@ def possible_directories(
 
     It is for commands that placements cannot follow step by step. A path is then
     checked against all of these, so none of them can hide a protected file.
-    Only plain commands are read: anything else could move the shell unseen.
+    Only plain commands are read: anything else could move the shell unseen. The
+    text is the command as typed, so a joined line cannot hide a character here.
     """
-    pairs = lexed(text)
+    pairs = lexed(joined(text))
     if (
         pairs is None
         or UNFOLLOWABLE.intersection(HARMLESS_SYNTAX.sub(" ", text))
@@ -361,9 +364,11 @@ def possible_directories(
     for part, _ in pairs:
         index = lead_index(part)
         word = part[index] if index < len(part) else ""
-        # A cd that does not lead its part is behind a word such as "then".
+        # A cd that does not lead its part is behind a word such as "then", and
+        # "cd>log dir" is one word.
         if (
             word == "."
+            or ">" in word
             or HIDES_DIRECTORY.intersection(part)
             or DIRECTORY_WORDS.intersection(part[index + 1 :])
         ):
