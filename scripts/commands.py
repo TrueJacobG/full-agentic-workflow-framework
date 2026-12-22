@@ -46,6 +46,24 @@ REMOTE_CHANGES = (
 GIT_MESSAGES = {"commit", "merge"}
 GH_MESSAGES = {"create", "edit", "merge"}
 END = ""
+# Verbs with no rule of their own. Each can come before a word that does have one.
+DOCKER_UNLISTED = {
+    "run",
+    "exec",
+    "create",
+    "cp",
+    "save",
+    "export",
+    "load",
+    "import",
+    "commit",
+    "login",
+    "logout",
+    "update",
+    "kill",
+    "install",
+    "deploy",
+}
 CHAIN_SEPARATORS = {"&&", ";", END}
 OPAQUE_WORDS = {
     "if",
@@ -617,6 +635,7 @@ def action(tokens: list[str], shell: Shell) -> str:
                             "logs",
                             "rm",
                         }
+                        | DOCKER_UNLISTED
                     ),
                     "unknown",
                 )
