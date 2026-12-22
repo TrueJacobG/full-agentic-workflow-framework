@@ -47,6 +47,31 @@ GIT_MESSAGES = {"commit", "merge"}
 GH_MESSAGES = {"create", "edit", "merge"}
 END = ""
 DOCKER_HOST_VERBS = {"run", "exec", "create", "cp"}
+POLICY_READ = ["python3", "-m", "scripts.cli", "policy", "--pack"]
+MESSAGE_FLAGS = {"git": {"-m", "--message"}, "gh": {"--title", "--body"}}
+# Each takes the next word, whatever it looks like.
+VALUE_OPTIONS = {
+    "-F",
+    "--file",
+    "-C",
+    "-c",
+    "-t",
+    "--template",
+    "--author",
+    "--date",
+    "--fixup",
+    "--squash",
+    "--reuse-message",
+    "--reedit-message",
+    "--cleanup",
+    "--trailer",
+    "--pathspec-from-file",
+    "--body-file",
+}
+DIRECTORY_WORDS = {"cd", "pushd"}
+# These can move the shell, or hide a move, in ways the words do not show.
+HIDES_DIRECTORY = {"eval", "source", ".", "{", "function", "trap", "chdir"}
+LOOPS = {"for", "while", "until", "select", "repeat"}
 # Verbs with no rule of their own. Each can come before a word that does have one.
 DOCKER_UNLISTED = {
     "run",
@@ -282,6 +307,88 @@ def changes_head(part: list[str]) -> bool:
             args = parsed[0]
             return bool(args) and moves_head(args[0], args[1:])
     return False
+
+
+def possible_directories(
+    text: str, start: Path, env: Mapping[str, str]
+) -> list[Path] | None:
+    """Every directory the commands can run in, or None when that cannot be known.
+
+    It is for commands that placements cannot follow step by step. A path is then
+    checked against all of these, so none of them can hide a protected file.
+    """
+    pairs = lexed(text)
+    # Quotes in a heredoc body can pair up around a real command and hide it.
+    if (
+        pairs is None
+        or "<<" in text
+        or SUBSTITUTION.search(text)
+        or any(separator == "&" for _, separator in pairs)
+    ):
+        return None
+    cdpath = "CDPATH" in env or any(
+        w.startswith("CDPATH=") for part, _ in pairs for w in part
+    )
+    found = [start]
+    looped = False
+    for part, _ in pairs:
+        index = lead_index(part)
+        word = part[index] if index < len(part) else ""
+        # A cd behind another word, or one that a shell feature can hide.
+        if word in HIDES_DIRECTORY or DIRECTORY_WORDS.intersection(part[index + 1 :]):
+            return None
+        looped = looped or word in LOOPS
+        if word not in DIRECTORY_WORDS:
+            continue
+        # In a loop, a relative cd can repeat.
+        if looped or index:
+            return None
+        for target in [moved_to(part[1:], where, cdpath) for where in found]:
+            if target is None:
+                return None
+            if target not in found:
+                found.append(target)
+        if len(found) > 16:
+            return None
+    return found
+
+
+def is_message_text(value: str) -> bool:
+    # A substitution runs, and a redirect names a file.
+    return not (value.startswith(("<", ">")) or "$" in value or "`" in value)
+
+
+def words_naming_files(part: list[str], cwd: Path) -> list[str]:
+    """The words of a command without the commit or pull request text in it."""
+    index = lead_index(part)
+    name = part[index] if index < len(part) else ""
+    args = part[index + 1 :]
+    if name == "git":
+        parsed = git_options(args, cwd)
+        if not (parsed and parsed[0] and parsed[0][0] in GIT_MESSAGES):
+            return part
+    elif not (
+        name == "gh" and args[:1] == ["pr"] and GH_MESSAGES.intersection(args[1:2])
+    ):
+        return part
+    kept: list[str] = []
+    message = False
+    for word in part:
+        if message and is_message_text(word):
+            message = False
+            kept.append("")
+            continue
+        flag, equals, value = word.partition("=")
+        # After "--" every word is a path. After "-F" the "-m" is a file name.
+        prior = kept[-1] if kept else ""
+        options = "--" not in kept and not (
+            prior in VALUE_OPTIONS or re.fullmatch("-[a-zA-Z]*[FCct]", prior)
+        )
+        message = options and word in MESSAGE_FLAGS[name]
+        if options and equals and flag in MESSAGE_FLAGS[name]:
+            word = flag if is_message_text(value) else word
+        kept.append(word)
+    return kept
 
 
 def placements(
@@ -599,6 +706,9 @@ def metadata_rule(args: list[str], policy: dict[str, str]) -> str:
 
 def action(tokens: list[str], shell: Shell) -> str:
     policy = shell.policy
+    # FF's own read of a pack. A pack can share its name with a command.
+    if len(tokens) == 6 and tokens[:5] == POLICY_READ:
+        return "allow"
     for i, word in enumerate(tokens):
         name = Path(word).name
         args = tokens[i + 1 :]
@@ -635,6 +745,7 @@ def action(tokens: list[str], shell: Shell) -> str:
                             "build",
                             "logs",
                             "rm",
+                            "pull",
                         }
                         | DOCKER_UNLISTED
                     ),
@@ -643,6 +754,14 @@ def action(tokens: list[str], shell: Shell) -> str:
                 # An option can take a harmless word, as in "compose -p ls run". Any
                 # verb that can reach the host therefore counts wherever it stands.
                 op = next((v for v in args if v in DOCKER_HOST_VERBS), op)
+                # Only as the first word: "--log-level info" is not this command.
+                if args[:1] in (["info"], ["version"]):
+                    op = "ls"
+                # A download asks, unless a rule of its own says otherwise.
+                if op == "pull" and not (
+                    "docker.pull" in policy or policy.get("docker") == "block"
+                ):
+                    return "ask"
                 verb = {
                     "up": "start",
                     "down": "stop",

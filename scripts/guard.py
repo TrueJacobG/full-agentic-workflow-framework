@@ -15,10 +15,12 @@ from .commands import (
     joined,
     lead_index,
     placements,
+    possible_directories,
     reads_only,
     shell_rule,
     strictest,
     tokenize,
+    words_naming_files,
 )
 from .edits import PATCH_HEADER, edits, style_violation
 from .install import approved, digest, store, write
@@ -104,23 +106,32 @@ class Scope:
         text = re.sub(STREAM_COPY, " ", joined(command))
         parts = tokenize(text)
         spots = placements(text, parts, self.base, env)
+        anywhere = possible_directories(text, self.base, env)
         moved = False
         for part, (cwd, tracked) in zip(parts, spots, strict=True):
+            bases: list[Path] | None = [cwd]
             if moved and not tracked:
+                bases = anywhere
+            if bases is None:
                 return "block"
-            scope = replace(self, base=cwd)
+            scopes = [replace(self, base=base) for base in bases]
             op = (
                 "read"
                 if part[0] in {"cd", "pushd"} or reads_only(shlex.join(part))
                 else "shell"
             )
-            for word in part:
+            for word in words_naming_files(part, cwd):
                 candidates = {
                     word,
                     *re.split(PATH_SEPARATORS, word),
                     *re.split(r"[=<>@]+", word),
                 }
-                levels.extend(scope.access(piece, op) for piece in candidates if piece)
+                levels.extend(
+                    scope.access(piece, op)
+                    for scope in scopes
+                    for piece in candidates
+                    if piece
+                )
             idx = lead_index(part)
             moved |= idx < len(part) and part[idx] in {"cd", "pushd", "popd"}
         return strictest(levels)

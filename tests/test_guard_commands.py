@@ -56,3 +56,127 @@ def test_given_a_container_command_when_a_later_word_looks_harmless_then_denied(
     command: str, tmp_path: Path
 ) -> None:
     assert run(command, tmp_path) == "deny"
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "docker pull alpine:3",
+        "docker image pull alpine:3",
+        "docker compose pull",
+        "docker pull -q a:1 && docker pull -q b:2",
+    ],
+)
+def test_given_an_image_download_when_no_rule_names_it_then_client_asks(
+    command: str, tmp_path: Path
+) -> None:
+    assert run(command, tmp_path) == "ask"
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [{"docker.pull": "block"}, {"docker": "block"}],
+    ids=["pull", "group"],
+)
+def test_given_downloads_blocked_when_pulling_then_denied(
+    changes: dict[str, str], tmp_path: Path
+) -> None:
+    assert run("docker pull alpine:3", tmp_path, **changes) == "deny"
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "docker info",
+        "docker version",
+        "python3 -m scripts.cli policy --pack docker",
+    ],
+)
+def test_given_a_read_when_it_names_docker_then_allowed(
+    command: str, tmp_path: Path
+) -> None:
+    assert run(command, tmp_path) == "allow"
+
+
+def test_given_a_policy_read_when_a_container_follows_then_denied(
+    tmp_path: Path,
+) -> None:
+    command = "python3 -m scripts.cli policy --pack docker && docker run alpine"
+    assert run(command, tmp_path) == "deny"
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "cd sub && ls | head -5",
+        "cd sub; ls; cat notes.md",
+        "cd {home}/work/repo && cat a.txt | sed -n 1p",
+        "cd sub && for f in a b; do cat $f; done",
+        "cd sub && diff <(sort a) <(sort b)",
+    ],
+)
+def test_given_a_literal_cd_when_the_rest_cannot_be_followed_then_allowed(
+    command: str, tmp_path: Path
+) -> None:
+    assert run(command, tmp_path) == "allow"
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "cd {home}/work; cat private/notes",
+        "cd {home}/work && cat private/notes | head",
+        "cd ..; cat private/notes",
+        "cd {home}; cd work; cat private/notes",
+        "cd $elsewhere && ls | head",
+        "cd ~; ls",
+        "cd sub; cd -; ls",
+        "for i in 1 2; do\ncd ..\ncat notes\ndone",
+        "cd sub; eval ls; cat notes",
+        "cd sub; command cd /; cat notes",
+        "cd sub; echo $(pwd); cat notes",
+        "cd sub && cat .env | head",
+        "cd sub; cat <<EOF\nit's\nEOF\ncd {home}/work; cat private/notes\necho '",
+    ],
+)
+def test_given_a_directory_that_matters_or_cannot_be_known_then_denied(
+    command: str, tmp_path: Path
+) -> None:
+    assert run(command, tmp_path) == "deny"
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        'git commit -m "remove credentials from logs"',
+        'git commit -m fix -m "explain the .env rule"',
+        "git commit --message=.env",
+    ],
+)
+def test_given_commit_text_when_it_names_a_protected_file_then_allowed(
+    command: str, tmp_path: Path
+) -> None:
+    assert run(command, tmp_path) == "allow"
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        'git commit -m "$(cat .env)"',
+        'git commit -m "`cat .env`"',
+        "git commit -m $(cat .env)",
+        "git commit -m x .env",
+        "git commit -F .env",
+        "git commit -F -m .env",
+        "git commit -- -m .env",
+        "git commit -m x && cat .env",
+        "echo -m .env",
+        "cat -m .env",
+        "gh pr create --head topic --body-file .env",
+        "gh pr merge 1 -m .env",
+    ],
+)
+def test_given_a_file_beside_commit_text_then_denied(
+    command: str, tmp_path: Path
+) -> None:
+    assert run(command, tmp_path) == "deny"
