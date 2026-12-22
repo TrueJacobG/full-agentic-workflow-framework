@@ -88,7 +88,9 @@ HIDES_DIRECTORY = {
     "setopt",
     "chdir",
 }
-EMPTY_PARENTHESES = re.compile(r"\(\s*\)")
+# Joining commands and dropping or merging output cannot move the shell.
+HARMLESS_SYNTAX = re.compile(r"&&|\d?>&\d|\d?>\s*/dev/null(?![\w./-])")
+UNFOLLOWABLE = set("$`\\#<>(){}&")
 # Verbs with no rule of their own. Each can come before a word that does have one.
 DOCKER_UNLISTED = {
     "run",
@@ -326,14 +328,13 @@ def changes_head(part: list[str]) -> bool:
     return False
 
 
-def quotes_may_mislead(text: str, parts: list[list[str]]) -> bool:
+def quotes_may_mislead(text: str) -> bool:
     """Whether a quote here may pair up where a shell would not pair it.
 
-    That hides a real command inside what looks like one quoted word.
+    That hides a real command inside what looks like one quoted word. Without a
+    substitution, a backslash, a comment or a heredoc, both pair quotes alike.
     """
-    return any(mark in text for mark in ("<<", "$'", "${")) or any(
-        word.startswith("#") for part in parts for word in part
-    )
+    return "<<" in text or any(mark in text for mark in "$`\\#")
 
 
 def possible_directories(
@@ -343,41 +344,34 @@ def possible_directories(
 
     It is for commands that placements cannot follow step by step. A path is then
     checked against all of these, so none of them can hide a protected file.
+    Only plain commands are read: anything else could move the shell unseen.
     """
     pairs = lexed(text)
-    if pairs is None:
-        return None
-    parts = [part for part, _ in pairs]
-    words = {word for part in parts for word in part}
     if (
+        pairs is None
+        or UNFOLLOWABLE.intersection(HARMLESS_SYNTAX.sub(" ", text))
         # A quote left open at the end of a line can swallow the next command.
-        any(lexed(line) is None for line in text.split("\n"))
-        or quotes_may_mislead(text, parts)
-        or SUBSTITUTION.search(text)
-        or EMPTY_PARENTHESES.search(text)
+        or any(lexed(line) is None for line in text.split("\n"))
         or "CDPATH" in env
         or "cdpath" in text.lower()
         or "autocd" in text.lower()
-        or HIDES_DIRECTORY.intersection(words)
-        or any(word.startswith("{") for word in words)
-        or any(separator == "&" for _, separator in pairs)
     ):
         return None
     found = [start]
-    for part in parts:
+    for part, _ in pairs:
         index = lead_index(part)
         word = part[index] if index < len(part) else ""
-        # ". file" and "$name" run what the words do not show. A cd that does not
-        # lead its part is behind a word such as "then".
+        # A cd that does not lead its part is behind a word such as "then".
         if (
             word == "."
-            or word.startswith("$")
+            or HIDES_DIRECTORY.intersection(part)
             or DIRECTORY_WORDS.intersection(part[index + 1 :])
         ):
             return None
         if word not in DIRECTORY_WORDS:
             continue
-        if index:
+        # Exactly one folder name: "cd -P" alone goes home, and "cd x>log" goes to x.
+        if index or len(part) != 2 or part[1].startswith("-") or ">" in part[1]:
             return None
         for target in [moved_to(part[1:], where, False) for where in found]:
             if target is None:

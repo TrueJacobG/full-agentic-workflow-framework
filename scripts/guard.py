@@ -108,7 +108,7 @@ class Scope:
         parts = tokenize(text)
         spots = placements(text, parts, self.base, env)
         anywhere = possible_directories(text, self.base, env)
-        plain = not quotes_may_mislead(text, parts)
+        plain = not quotes_may_mislead(text)
         moved = False
         for part, (cwd, tracked) in zip(parts, spots, strict=True):
             bases: list[Path] | None = [cwd]

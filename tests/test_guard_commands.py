@@ -126,7 +126,9 @@ def test_given_a_policy_read_when_a_container_follows_then_denied(
         "cd sub && ls | head -5",
         "cd sub; ls; cat notes.md",
         "cd {home}/work/repo && cat a.txt | sed -n 1p",
-        "cd sub && diff <(sort a) <(sort b)",
+        "cd sub && ls 2>&1 | head -5",
+        "cd sub && ls missing 2>/dev/null; cat notes.md",
+        "cd sub && rg -n 'one|two' notes.md | head",
     ],
 )
 def test_given_a_literal_cd_when_the_rest_cannot_be_followed_then_allowed(
@@ -164,6 +166,14 @@ def test_given_a_literal_cd_when_the_rest_cannot_be_followed_then_allowed(
         "cd sub; alias u='cd {home}/work'; u; cat private/notes",
         "cd sub; setopt autocd; {home}/work; cat private/notes",
         "cd sub; x=cd; $x {home}/work; cat private/notes",
+        "cd -P; cat work/private/notes",
+        "cd -L; cat work/private/notes",
+        "cd {home}/work>/dev/null; cat private/notes",
+        "pushd {home}/work>/dev/null; cat private/notes",
+        "cd ..>/dev/null; cat private/notes",
+        "cd sub && diff <(sort a) <(sort b)",
+        "cd sub; (cd {home}/work); cat notes",
+        "cd sub; \\cd {home}/work; cat private/notes",
     ],
 )
 def test_given_a_directory_that_matters_or_cannot_be_known_then_denied(
@@ -210,6 +220,9 @@ def test_given_commit_text_when_it_names_a_protected_file_then_allowed(
         "gh pr create --head topic --title t<~/.ssh/id_rsa --body-file -",
         "gh pr create --head topic --title {{t,--body-file,{home}/.ssh/id_rsa}}",
         "git commit # -m '\ncat .env\n#'",
+        "git commit -m \"$(echo '\"')\" -m ' -m '; cat ~/.ssh/id_rsa; echo \\'",
+        "git commit -m \"`echo '\"'`\" -m ' -m '; cat ~/.ssh/id_rsa; echo \\'",
+        "git commit -m \"$(echo '\"')\" -m ' -m '; cp a ~/.claude/settings.json; echo \\'",
     ],
 )
 def test_given_a_file_beside_commit_text_then_denied(
