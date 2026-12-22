@@ -15,10 +15,13 @@ from .commands import (
     joined,
     lead_index,
     placements,
+    possible_directories,
+    quotes_may_mislead,
     reads_only,
     shell_rule,
     strictest,
     tokenize,
+    words_naming_files,
 )
 from .edits import PATCH_HEADER, edits, style_violation
 from .install import approved, digest, store, write
@@ -36,6 +39,8 @@ from .project import project_ask
 
 REASON = "FF denied this action. Check the applied policy and client controls. If an editable FF rule is responsible, offer a policy change with user consent."
 PATH_SEPARATORS = r"[=<>@\s()`;&|]+"
+# Copying one output stream to another, as in 2>&1, names no file.
+STREAM_COPY = r"\d*>&\d+(?=[\s;&|()<>]|$)"
 READ_TOOL = re.compile(r"(?:^|_)(?:read|view|list|search|grep|glob|find|ls)(?:_|$)")
 WRITE_TOOL = re.compile(r"write|edit|patch|delete|create|update|replace|move|remove")
 
@@ -99,26 +104,36 @@ class Scope:
 
     def shell_access(self, command: str, env: Mapping[str, str]) -> str:
         levels = ["allow"]
-        text = joined(command)
+        text = re.sub(STREAM_COPY, " ", joined(command))
         parts = tokenize(text)
         spots = placements(text, parts, self.base, env)
+        anywhere = possible_directories(command, self.base, env)
+        plain = not quotes_may_mislead(command)
         moved = False
         for part, (cwd, tracked) in zip(parts, spots, strict=True):
+            bases: list[Path] | None = [cwd]
             if moved and not tracked:
+                bases = anywhere
+            if bases is None:
                 return "block"
-            scope = replace(self, base=cwd)
+            scopes = [replace(self, base=base) for base in bases]
             op = (
                 "read"
                 if part[0] in {"cd", "pushd"} or reads_only(shlex.join(part))
                 else "shell"
             )
-            for word in part:
+            for word in words_naming_files(part, cwd) if plain else part:
                 candidates = {
                     word,
                     *re.split(PATH_SEPARATORS, word),
                     *re.split(r"[=<>@]+", word),
                 }
-                levels.extend(scope.access(piece, op) for piece in candidates if piece)
+                levels.extend(
+                    scope.access(piece, op)
+                    for scope in scopes
+                    for piece in candidates
+                    if piece
+                )
             idx = lead_index(part)
             moved |= idx < len(part) and part[idx] in {"cd", "pushd", "popd"}
         return strictest(levels)
