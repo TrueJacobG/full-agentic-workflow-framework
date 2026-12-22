@@ -36,6 +36,8 @@ from .project import project_ask
 
 REASON = "FF denied this action. Check the applied policy and client controls. If an editable FF rule is responsible, offer a policy change with user consent."
 PATH_SEPARATORS = r"[=<>@\s()`;&|]+"
+# Copying one output stream to another, as in 2>&1, names no file.
+STREAM_COPY = r"\d*>&\d+(?=[\s;&|()<>]|$)"
 READ_TOOL = re.compile(r"(?:^|_)(?:read|view|list|search|grep|glob|find|ls)(?:_|$)")
 WRITE_TOOL = re.compile(r"write|edit|patch|delete|create|update|replace|move|remove")
 
@@ -99,7 +101,7 @@ class Scope:
 
     def shell_access(self, command: str, env: Mapping[str, str]) -> str:
         levels = ["allow"]
-        text = joined(command)
+        text = re.sub(STREAM_COPY, " ", joined(command))
         parts = tokenize(text)
         spots = placements(text, parts, self.base, env)
         moved = False

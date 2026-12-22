@@ -375,3 +375,15 @@ def test_given_stage_all_and_chain_allowed_when_staging_then_committing_then_all
 
 def test_given_stage_all_blocked_when_chained_then_denied(world: World) -> None:
     assert world.run("git add -A && git commit -m x", permissions=CHAIN) == "deny"
+
+
+def test_given_stderr_joined_to_output_when_command_follows_cd_then_allowed(
+    world: World,
+) -> None:
+    assert world.run("cd sub && ls > out.txt 2>&1") == "allow"
+
+
+def test_given_background_command_when_command_follows_cd_then_denied(
+    world: World,
+) -> None:
+    assert world.run("cd sub && sleep 1 & ls") == "deny"
