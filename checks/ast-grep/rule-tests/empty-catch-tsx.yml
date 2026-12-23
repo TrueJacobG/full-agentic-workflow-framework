@@ -1,5 +1,7 @@
 id: empty-catch-tsx
 valid:
   - try { work() } catch (error) { report(error) }
+  - try { work() } catch { report() }
 invalid:
   - try { work() } catch (error) { }
+  - try { work() } catch { }

@@ -8,13 +8,35 @@ rule:
 id: empty-catch-ts
 language: typescript
 severity: error
-message: Handle or rethrow the error
+message: Handle, log or rethrow the error
 rule:
-  pattern: try { $$$BODY } catch ($NAME) { }
+  any:
+    - pattern: try { $$$BODY } catch ($NAME) { }
+    - pattern: try { $$$BODY } catch { }
+---
+id: silent-promise-ts
+language: typescript
+severity: error
+message: Log the failure or return it instead of dropping it
+rule:
+  any:
+    - pattern: "$PROMISE.catch(() => {})"
+    - pattern: $PROMISE.catch(() => undefined)
 ---
 id: empty-catch-tsx
 language: tsx
 severity: error
-message: Handle or rethrow the error
+message: Handle, log or rethrow the error
 rule:
-  pattern: try { $$$BODY } catch ($NAME) { }
+  any:
+    - pattern: try { $$$BODY } catch ($NAME) { }
+    - pattern: try { $$$BODY } catch { }
+---
+id: silent-promise-tsx
+language: tsx
+severity: error
+message: Log the failure or return it instead of dropping it
+rule:
+  any:
+    - pattern: "$PROMISE.catch(() => {})"
+    - pattern: $PROMISE.catch(() => undefined)
