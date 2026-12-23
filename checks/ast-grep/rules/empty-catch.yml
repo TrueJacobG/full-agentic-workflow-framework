@@ -1,0 +1,20 @@
+id: empty-catch-java
+language: java
+severity: error
+message: Handle or rethrow the exception
+rule:
+  pattern: try { $$$BODY } catch ($TYPE $NAME) { }
+---
+id: empty-catch-ts
+language: typescript
+severity: error
+message: Handle or rethrow the error
+rule:
+  pattern: try { $$$BODY } catch ($NAME) { }
+---
+id: empty-catch-tsx
+language: tsx
+severity: error
+message: Handle or rethrow the error
+rule:
+  pattern: try { $$$BODY } catch ($NAME) { }

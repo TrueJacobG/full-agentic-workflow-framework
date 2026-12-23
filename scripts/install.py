@@ -28,6 +28,7 @@ SKILLS = {
         "design",
         "investigate",
         "plan",
+        "check",
         "review",
         "pr",
         "release-notes",

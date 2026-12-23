@@ -92,7 +92,7 @@ Refresh the current private note at decisions and milestones, before compaction 
 
 ## Routing
 
-Use only selected skills. Run ff-improve only on explicit request to evaluate repeated corrections. For a bug run ff-investigate before ff-plan. For research use ff-research. For a meaningful change use ff-plan, implement against agreed boundaries and run ff-review. For UI work run ff-web before choosing platform features and ff-design before and after implementation. Run ff-writing on prose, commits, PRs and documentation. Use ff-pr for delivery, ff-release-notes for release copy and ff-handoff for cross-session work. Keep equivalent third-party skills subordinate to the same approval boundaries. If an explicitly requested skill is absent, consult the approved private index or pinned catalog and report missing capabilities. Never install an alternative silently.
+Use only selected skills. Run ff-improve only on explicit request to evaluate repeated corrections. For a bug run ff-investigate before ff-plan. For research use ff-research. For a meaningful change use ff-plan, implement against agreed boundaries, run ff-check and then ff-review. For UI work run ff-web before choosing platform features and ff-design before and after implementation. Run ff-writing on prose, commits, PRs and documentation. Use ff-pr for delivery, ff-release-notes for release copy and ff-handoff for cross-session work. Keep equivalent third-party skills subordinate to the same approval boundaries. If an explicitly requested skill is absent, consult the approved private index or pinned catalog and report missing capabilities. Never install an alternative silently.
 
 ## Task commands
 
