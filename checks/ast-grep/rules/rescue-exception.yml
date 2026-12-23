@@ -1,0 +1,9 @@
+id: rescue-exception-ruby
+language: ruby
+severity: error
+message: Rescue a specific error instead of Exception
+rule:
+  kind: rescue
+  has:
+    kind: exceptions
+    regex: ^Exception$

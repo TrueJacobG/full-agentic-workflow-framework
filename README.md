@@ -40,7 +40,7 @@ python3 -m scripts.cli configure --apply
 | Python handles | Your agent guides you through |
 | --- | --- |
 | Finding repositories without reading source bodies | Learning how each codebase is structured and tested |
-| Previewing instructions, 19 optional FF skills and new hook files | Choosing among 28 integrations, resolving conflicts and verifying native permissions |
+| Previewing instructions, 20 optional FF skills and new hook files | Choosing among 28 integrations, resolving conflicts and verifying native permissions |
 | Backing up managed files and checking for drift | Verifying fresh sessions and recovering manual settings |
 
 The installer uses the Python standard library. Selecting a service doesn't connect an account. Test real restrictions in each client before using it for work.
@@ -65,7 +65,7 @@ The installer uses the Python standard library. Selecting a service doesn't conn
 | Continue a task | Recheck the latest private note against current sources |
 | Audit this module | Prioritize findings, then offer a PR or a specification with tasks |
 
-Use [ff-design](skills/ff-design/SKILL.md) for visual critique and [ff-writing](skills/ff-writing/SKILL.md) for prose. These are separate unslop passes. Ask [ff-improve](skills/ff-improve/SKILL.md) to turn repeated corrections into a proposed preference. Changes require approval. Use ff-help for levels and controls, ff-personalize for local extensions, ff-memory for current notes and ff-audit for focused reviews. No daemon, scheduled local scan or usage telemetry.
+Use [ff-design](skills/ff-design/SKILL.md) for visual critique and [ff-writing](skills/ff-writing/SKILL.md) for prose. These are separate unslop passes. Ask [ff-improve](skills/ff-improve/SKILL.md) to turn repeated corrections into a proposed preference. Changes require approval. [ff-check](skills/ff-check/SKILL.md) runs pinned local tools on changed code before review. Use ff-help for levels and controls, ff-personalize for local extensions, ff-memory for current notes and ff-audit for focused reviews. No daemon, scheduled local scan or usage telemetry.
 
 ## Commands and private state
 

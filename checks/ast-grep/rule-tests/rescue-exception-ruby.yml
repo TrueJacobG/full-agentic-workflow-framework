@@ -1,0 +1,15 @@
+id: rescue-exception-ruby
+valid:
+  - |
+    begin
+      work
+    rescue ArgumentError
+      retry_later
+    end
+invalid:
+  - |
+    begin
+      work
+    rescue Exception
+      nil
+    end

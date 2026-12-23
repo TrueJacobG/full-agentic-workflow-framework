@@ -1,0 +1,7 @@
+id: silent-promise-ts
+valid:
+  - work().catch((error) => report(error))
+  - work().catch(() => fallback)
+invalid:
+  - "work().catch(() => {})"
+  - work().catch(() => undefined)

@@ -1,0 +1,5 @@
+id: empty-catch-java
+valid:
+  - class A { void a() { try { work(); } catch (Exception e) { throw new IllegalStateException(e); } } }
+invalid:
+  - class A { void a() { try { work(); } catch (Exception e) { } } }

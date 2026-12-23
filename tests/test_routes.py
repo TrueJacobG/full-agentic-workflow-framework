@@ -14,6 +14,7 @@ from scripts.cli import render
         "design",
         "investigate",
         "plan",
+        "check",
         "review",
         "release-notes",
         "pr",
