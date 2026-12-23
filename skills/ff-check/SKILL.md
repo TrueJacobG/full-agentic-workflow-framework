@@ -14,6 +14,16 @@ Run after implementing a code change and before ff-review. Pick rows from the ch
 
 Pass absolute paths. Send each command alone, without pipes or chaining, so the guard can read it. uvx downloads the pinned version on first use. Follow dependencies.add and employer restrictions before that download. Never add these tools to the project or use an unpinned version. If uvx or a language server is missing, name the gap and continue.
 
+**Language servers.** Each language needs a Claude Code plugin and a server on the same machine. Set up only the languages used there and ask before installing anything. Install the server, then run `/plugin install NAME@claude-plugins-official` and start a new session.
+
+| Language | Plugin | Server |
+| --- | --- | --- |
+| Java | jdtls-lsp | `brew install jdtls` |
+| Ruby | ruby-lsp | `gem install ruby-lsp` |
+| TypeScript | typescript-lsp | `npm install -g typescript-language-server typescript` |
+
+Test it by finding the references of a symbol that you know is used elsewhere. An empty answer can mean a wrong position or a server that is still indexing, so never report it as unused code.
+
 **ast-grep.** Use the project's sgconfig.yml when it has one. Then use checks/ast-grep/sgconfig.yml from the FF root. Pass only changed files. When the user corrects the same code pattern again, offer a new rule through ff-improve. Test each rule with one bad and one good example. The starter rules find failures that disappear silently. Some are deliberate, so read what the failed call does and whether anyone would notice. Check failures returned as values too, because code that only catches exceptions misses them.
 
 **Squawk.** It reads SQL only. For Rails, Liquibase or an ORM get the SQL through the project's own preview command or from the log of a disposable database. Never connect to a shared database. Pass only new migrations and set --pg-version to the project's version. The excluded rules are style preferences. Add --assume-in-transaction when the migration tool wraps each file in a transaction. Check a finding against table size before changing the migration. An index on a table created in the same change is safe.
