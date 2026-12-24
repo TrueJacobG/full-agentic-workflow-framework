@@ -15,6 +15,7 @@ def test_session(tmp_path: Path) -> None:
     for directory in [
         "scripts",
         "core",
+        "agents",
         "skills",
         "standards",
         "dependencies",

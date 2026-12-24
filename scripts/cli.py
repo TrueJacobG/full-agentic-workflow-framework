@@ -69,7 +69,8 @@ def render(
         k: verify(repo, v) for k, v in selected(repo, data.get("upstream", [])).items()
     }
     for agent in data["agents"]:
-        wanted[home / AGENTS[agent]] = instructions
+        own = source(repo, f"agents/clients/{agent}.md")
+        wanted[home / AGENTS[agent]] = instructions + "\n\n" + own
         folder = ".claude" if agent == "claude" else ".agents"
         for name, path in upstream.items():
             wanted[home / folder / "skills" / name] = LINK + str(path)

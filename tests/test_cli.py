@@ -1,4 +1,5 @@
 import json
+import shutil
 from pathlib import Path
 
 import pytest
@@ -12,6 +13,7 @@ def test_full_cycle(tmp_path: Path) -> None:
     home.mkdir()
     (repo / "local").mkdir(parents=True)
     (repo / "core").mkdir()
+    shutil.copytree("agents/clients", repo / "agents/clients")
     (repo / "core/session.md").write_text("rules")
     (repo / "skills/ff-setup").mkdir(parents=True)
     (repo / "skills/ff-setup/SKILL.md").write_text("guide")
@@ -81,6 +83,7 @@ def test_candidate_does_not_change_guard(tmp_path: Path) -> None:
     home = tmp_path / "home"
     home.mkdir()
     (repo / "core").mkdir(parents=True)
+    shutil.copytree("agents/clients", repo / "agents/clients")
     (repo / "core/session.md").write_text("rules")
     (repo / "local").mkdir()
     data = json.loads(Path("profile.example.json").read_text())
@@ -113,6 +116,7 @@ def test_one_approval_migrates_all_clients(
     repo = tmp_path / "ff"
     home = tmp_path / "home"
     (repo / "core").mkdir(parents=True)
+    shutil.copytree("agents/clients", repo / "agents/clients")
     (repo / "core/session.md").write_text("new workflow")
     (repo / "local").mkdir()
     data = json.loads(Path("profile.example.json").read_text())
@@ -148,6 +152,7 @@ def test_replacement_and_policy_preflight(tmp_path: Path, action: str) -> None:
     dest.parent.mkdir(parents=True)
     dest.write_text("human")
     (repo / "core").mkdir(parents=True)
+    shutil.copytree("agents/clients", repo / "agents/clients")
     (repo / "core/session.md").write_text("rules")
     (repo / "local").mkdir()
     file = repo / "local/profile.json"
@@ -176,6 +181,7 @@ def test_work_verification(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> N
     home.mkdir()
     (repo / "local").mkdir(parents=True)
     (repo / "core").mkdir()
+    shutil.copytree("agents/clients", repo / "agents/clients")
     (repo / "core/session.md").write_text("rules")
     data = json.loads(Path("profile.example.json").read_text())
     data.update(skills=[], agents=["codex"], environment="work")
@@ -244,6 +250,7 @@ def test_one_policy_approval(tmp_path: Path) -> None:
     home = tmp_path / "home"
     home.mkdir()
     (repo / "core").mkdir(parents=True)
+    shutil.copytree("agents/clients", repo / "agents/clients")
     (repo / "core/session.md").write_text(Path("core/session.md").read_text())
     (repo / "local").mkdir()
     profile = repo / "local/profile.json"
@@ -289,6 +296,7 @@ def test_review_unrelated_changes_separately(tmp_path: Path, extra: str | None) 
     home = tmp_path / "home"
     home.mkdir()
     (repo / "core").mkdir(parents=True)
+    shutil.copytree("agents/clients", repo / "agents/clients")
     session = repo / "core/session.md"
     session.write_text("rules")
     (repo / "local").mkdir()
