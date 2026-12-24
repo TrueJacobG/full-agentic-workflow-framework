@@ -215,16 +215,20 @@ def names(value: str) -> list[str]:
     return [v.strip() for v in value.split(",") if v.strip()]
 
 
-def routing(data: dict[str, Any], ask: Ask) -> None:
+def markdown_access(data: dict[str, Any], ask: Ask) -> None:
+    rights = {}
+    for op in ("read", "create", "write", "delete"):
+        default = "ask" if op == "delete" else "allow"
+        rights["knowledge." + op] = (
+            ask(f"Markdown {op} allow/ask/block [{default}] ") or default
+        )
+    approve(ask, "Markdown access", rights)
+    data["permissions"].update(rights)
+
+
+def routing(data: dict[str, Any], ask: Ask, notes: str) -> None:
     if data["vaults"]:
-        rights = {}
-        for op in ("read", "create", "write", "delete"):
-            default = "ask" if op == "delete" else "allow"
-            rights["knowledge." + op] = (
-                ask(f"Markdown {op} allow/ask/block [{default}] ") or default
-            )
-        approve(ask, "Markdown access", rights)
-        data["permissions"].update(rights)
+        markdown_access(data, ask)
     while raw := ask(
         "Map repository path for specs, dependencies or style [empty to finish] "
     ).strip():
@@ -241,7 +245,15 @@ def routing(data: dict[str, Any], ask: Ask) -> None:
                 str(Path(v).expanduser())
                 for v in names(ask(label + " [comma-separated paths or empty] "))
             ]
-        if data["vaults"]:
+        if notes == "project":
+            folder = ask(
+                f"Notes folder for {path.name}, outside the repository [empty for none] "
+            ).strip()
+            if folder:
+                entry["vault"] = folder
+                if folder not in data["vaults"]:
+                    data["vaults"].append(folder)
+        elif len(data["vaults"]) > 1:
             choice = int(ask("Task vault number [1, first listed] ") or "1")
             if not 1 <= choice <= len(data["vaults"]):
                 raise ValueError("Unknown task vault")
@@ -257,6 +269,8 @@ def routing(data: dict[str, Any], ask: Ask) -> None:
         entry["style"] = answer == "no"
         approve(ask, "repository " + path.name, entry)
         mapping[str(path)] = entry
+    if notes == "project" and data["vaults"]:
+        markdown_access(data, ask)
 
 
 def voice(ask: Ask) -> str:
@@ -314,8 +328,24 @@ def configure(repo: Path, ask: Ask) -> dict[str, Any]:
         mode=ask("Mode [integrate/replace] ") or "integrate",
     )
     approve(ask, "clients and migration", [env, data["agents"], data["mode"]])
-    for key in ["roots", "vaults", "private"]:
-        answer = ask(f"{key} separated by commas [{', '.join(data[key])}] ")
+    default = "shared" if env == "work" else "project"
+    notes = (
+        ask(
+            f"Keep notes in one folder for everything, or one per project? [shared/project, {default}] "
+        )
+        or default
+    )
+    if notes not in {"shared", "project"}:
+        raise ValueError("Expected shared or project")
+    labels = {
+        "roots": "roots",
+        "vaults": "vaults (existing Markdown or Obsidian folders)",
+        "private": "private folders AI must never read, such as SECRET in a vault,",
+    }
+    for key, label in labels.items():
+        if key == "vaults" and notes == "project":
+            continue
+        answer = ask(f"{label} separated by commas [{', '.join(data[key])}] ")
         if answer:
             data[key] = [s.strip() for s in answer.split(",")]
     approve(
@@ -340,7 +370,7 @@ def configure(repo: Path, ask: Ask) -> dict[str, Any]:
     data["standards"] = [] if standards == "none" else names(standards)
     data["cleanup"] = ask("Cleanup [proportional/minimal/extended] ") or "proportional"
     approve(ask, "standards and cleanup", [data["standards"], data["cleanup"]])
-    routing(data, ask)
+    routing(data, ask, notes)
     data["packs"] = names(
         ask("Pack IDs separated by commas (" + ", ".join(packs(repo)) + ") [none] ")
     )

@@ -48,6 +48,7 @@ def test_session(tmp_path: Path) -> None:
         clients,
         "integrate",
         "APPLY",
+        "shared",
         str(home),
         str(vault),
         "",
