@@ -11,9 +11,10 @@ Run after coding and before ff-review. Everything runs on this machine. Nothing 
 | Changed | Tool | What it finds |
 | --- | --- | --- |
 | Java, Ruby or TypeScript | Language server | Callers of a changed public symbol, new errors |
+| Java, Ruby or TypeScript with tests | diff-cover | Changed lines that no test runs |
 | Java, Ruby or TypeScript | ast-grep | Failures that disappear silently |
 | Postgres migration | Squawk | Locks and unsafe steps |
 | HTTP route with an OpenAPI schema | Schemathesis | Answers that break the schema |
 
 3. Check each finding in the code. Fix what this change caused and run that tool again. Report older problems without fixing them. Never silence a rule to get a clean result.
-4. Give ff-review the commands, what is left and what could not run. Three lines are enough when all is clean. A tool that did not start is a gap, never a pass.
+4. Give ff-review the commands, what is left and what could not run. Three lines are enough when all is clean. A tool that did not start is a gap, never a pass. A line that a test runs is not yet a line that a test checks, so ff-review still reads the tests.
