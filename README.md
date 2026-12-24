@@ -183,7 +183,7 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request and [SECUR
 
 ## Working across repositories
 
-The profile wizard asks for approval section by section. Enter Markdown directories in default-first order. Obsidian is optional. Configure knowledge permissions separately from app integrations. Existing profiles without knowledge permissions keep their Obsidian rules until reviewed.
+The profile wizard asks for approval section by section. Choose one notes folder for everything or one per project. A project without a folder of its own never uses another project's. Obsidian is optional. Configure knowledge permissions separately from app integrations. Existing profiles without knowledge permissions keep their Obsidian rules until reviewed.
 
 For each primary checkout, name related projects, shared specs, the note destination and any style conflict. An optional private profile entry looks like this when the workspace and vault are already approved.
 
@@ -193,7 +193,7 @@ For each primary checkout, name related projects, shared specs, the note destina
     "/workspace/store": {
       "related": ["/workspace/api", "/workspace/tests"],
       "specs": ["/workspace/specifications"],
-      "vault": "/workspace/.knowledge",
+      "vault": "/workspace/notes/store",
       "style": false
     }
   }

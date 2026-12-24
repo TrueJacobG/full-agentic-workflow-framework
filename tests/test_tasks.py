@@ -4,6 +4,7 @@ from typing import Any
 
 import pytest
 
+from scripts import tasks
 from scripts.extensions import git
 from scripts.tasks import branch, note, workspace
 
@@ -238,8 +239,6 @@ def test_one_note_approval(tmp_path: Path) -> None:
 
 
 def test_markdown_destinations(tmp_path: Path) -> None:
-    from scripts import tasks
-
     data = settings(tmp_path)
     for n in ("notes", "other"):
         (tmp_path / n).mkdir()
@@ -478,3 +477,26 @@ def test_recover_removed_external_claim(tmp_path: Path) -> None:
     assert managed(*args, "workspace", lambda _: "")["action"] == "missing checkout"
     managed(*args, "release", lambda _: "APPLY", owner=session)
     assert managed(*args, "workspace", lambda _: "")["action"] == "ask"
+
+
+def test_given_notes_per_project_then_an_unknown_project_never_uses_another_ones(
+    tmp_path: Path,
+) -> None:
+    root = tmp_path.resolve()
+    data = settings(root)
+    app, other = str(root / "app"), root / "other"
+    data["repositories"] = {app: {"vault": data["vaults"][0]}}
+    assert tasks.destination(data, [Path(app)], None) == 0
+    with pytest.raises(tasks.NoVault, match="no notes folder"):
+        tasks.destination(data, [other], None)
+    with pytest.raises(tasks.NoVault):
+        tasks.destination(data, [], None)
+
+
+def test_given_two_shared_vaults_then_the_choice_is_not_guessed(tmp_path: Path) -> None:
+    root = tmp_path.resolve()
+    data = settings(root)
+    data["vaults"].append(str(root / "second"))
+    with pytest.raises(tasks.NoVault):
+        tasks.destination(data, [root / "app"], None)
+    assert tasks.destination(data, [root / "app"], 1) == 1

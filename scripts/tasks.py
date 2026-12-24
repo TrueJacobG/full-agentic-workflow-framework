@@ -253,6 +253,15 @@ def finish(
 FOLDERS = ("Tasks", "Repositories", "Domains")
 
 
+class NoVault(ValueError):
+    """The project has no notes folder of its own and none is shared."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "This project has no notes folder. Ask the user which one to use, then pass --vault or add it with ff-personalize."
+        )
+
+
 def destination(data: dict[str, Any], repos: list[Path], selected: int | None) -> int:
     if selected is not None:
         return selected
@@ -271,15 +280,23 @@ def destination(data: dict[str, Any], repos: list[Path], selected: int | None) -
             raise ValueError("Use the primary checkout for external worktrees")
         normalized.append(repo)
     mapping = data.get("repositories", {})
-    indexes = {
+    owned = {entry["vault"] for entry in mapping.values() if "vault" in entry}
+    shared = [i for i, v in enumerate(data["vaults"]) if v not in owned]
+    indexes: set[int] = {
         data["vaults"].index(mapping[str(repo)]["vault"])
-        if "vault" in mapping.get(str(repo), {})
-        else 0
         for repo in normalized
+        if "vault" in mapping.get(str(repo), {})
     }
+    if not normalized or any(
+        "vault" not in mapping.get(str(repo), {}) for repo in normalized
+    ):
+        # A vault that belongs to one project is never the default for another.
+        if len(shared) != 1:
+            raise NoVault
+        indexes.add(shared[0])
     if len(indexes) > 1:
         raise ValueError("Confirm one vault for the task")
-    return next(iter(indexes), 0)
+    return next(iter(indexes))
 
 
 def note_path(
@@ -531,6 +548,8 @@ def main() -> None:
 if __name__ == "__main__":
     try:
         main()
+    except NoVault as error:
+        sys.exit(f"Stopped. {error}")
     except (OSError, ValueError, RuntimeError, TypeError, subprocess.TimeoutExpired):
         sys.exit(
             "Stopped. Check the applied policy, destination, input and current revision."

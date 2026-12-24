@@ -21,6 +21,7 @@ def test_work(tmp_path: Path) -> None:
             "work",
             "codex",
             "integrate",
+            "",
             str(tmp_path),
             "",
             "",
@@ -256,6 +257,7 @@ def test_separate_approval_and_plain_markdown(tmp_path: Path) -> None:
                 for k, v in {
                     "Agent IDs": "codex",
                     "roots": str(tmp_path),
+                    "Keep notes": "shared",
                     "vaults": str(tmp_path / "notes"),
                     "Map repository": str(tmp_path / "app")
                     if not any(x.startswith("Approve repository app") for x in seen)
@@ -276,3 +278,34 @@ def test_separate_approval_and_plain_markdown(tmp_path: Path) -> None:
     assert result["repositories"][str(tmp_path / "app")]["style"] is False
     with pytest.raises(ValueError, match="declined"):
         configure(Path.cwd(), lambda q: "" if q.startswith("Approve ") else answer(q))
+
+
+@pytest.mark.parametrize("environment", ["personal", "work"])
+def test_given_a_place_for_notes_then_setup_keeps_projects_apart_or_together(
+    environment: str, tmp_path: Path
+) -> None:
+    app = str(tmp_path / "app")
+    mapped = iter([app, ""])
+    answers = {
+        "Environment": environment,
+        "Agent IDs": "codex",
+        "roots": str(tmp_path),
+        "vaults": str(tmp_path / "all"),
+        "Notes folder for app": str(tmp_path / "notes/app"),
+    }
+
+    def answer(q: str) -> str:
+        if q.startswith("Approve "):
+            return "APPLY"
+        if q.startswith("Map repository"):
+            return next(mapped)
+        return next((v for k, v in answers.items() if q.startswith(k)), "")
+
+    data = configure(Path.cwd(), answer)
+    entry = data["repositories"][app]
+    if environment == "personal":
+        assert data["vaults"] == [entry["vault"]] == [str(tmp_path / "notes/app")]
+    else:
+        assert data["vaults"] == [str(tmp_path / "all")]
+        assert "vault" not in entry
+    assert data["permissions"]["knowledge.read"] == "allow"
