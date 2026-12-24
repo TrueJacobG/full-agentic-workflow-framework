@@ -304,19 +304,15 @@ def set_preset(data: dict[str, Any], name: str) -> None:
     if name not in PRESETS:
         raise ValueError("Invalid permission preset")
     data["preset"] = name
-    routine = "ask" if name == "restricted" else "allow"
+    routine = "allow" if name == "autonomous" else "ask"
+    delivered = "allow" if name == "autonomous" else "block"
     rules = {
         "dependencies.add": routine,
-        "git.add": "allow",
-        "git.commit": routine,
-        "git.push": routine,
+        **dict.fromkeys(DELIVERY, delivered),
         "github.view": "allow",
         "github.search": "allow",
         "github.diff": "allow",
         "github.checks": "allow",
-        "github.push": routine,
-        "github.create": routine,
-        "github.merge": "allow" if name == "autonomous" else "ask",
         "github.repo_create": routine,
         "github.description": routine,
         "github.topics": routine,
@@ -393,14 +389,11 @@ def configure(repo: Path, ask: Ask) -> dict[str, Any]:
         ask("Pack IDs separated by commas (" + ", ".join(packs(repo)) + ") [none] ")
     )
     approve(ask, "integration selection", data["packs"])
-    default = "restricted" if env == "work" else "balanced"
+    default = "work" if env == "work" else "autonomous"
     print(
-        "Autonomous delivers through verified merge. Balanced stops before merge. Restricted asks for dependency changes and delivery. Mandatory controls always win."
+        "Work leaves staging, commits, pushes, pull requests and merges to you, and asks before a new dependency. Autonomous does all of that itself, up to a verified merge. Mandatory controls always win."
     )
-    preset = (
-        ask(f"Permission preset [autonomous/balanced/restricted, {default}] ")
-        or default
-    )
+    preset = ask(f"Permission preset [work/autonomous, {default}] ") or default
     set_preset(data, preset)
     approve(ask, "permission preset", [preset, data["permissions"]])
     for key in data["packs"]:

@@ -9,7 +9,7 @@ from scripts.guard import Scope, evaluate
 
 EXAMPLE = Path(__file__).resolve().parent.parent / "profile.example.json"
 AUTONOMOUS = {"preset": "autonomous"}
-WORK = {"preset": "restricted", "environment": "work"}
+WORK = {"preset": "work", "environment": "work"}
 RULES = {
     "git.commit": "allow",
     "git.push": "allow",

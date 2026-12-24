@@ -4,8 +4,11 @@ from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
-PRESETS = ("autonomous", "balanced", "restricted")
+PRESETS = ("autonomous", "work")
+# Older profiles keep their reviewed rules until the user picks a preset.
+RETIRED = ("balanced", "restricted")
 GUARD_SCHEMA = 4
+OFF_LIMITS = ("slack", "google", "vault")
 DELIVERY = (
     "git.add",
     "git.commit",
@@ -227,7 +230,7 @@ def validate(data: dict[str, Any]) -> None:
         "pattern",
     }:
         raise ValueError("Use the exact fields in profile.example.json")
-    if "preset" in data and data["preset"] not in PRESETS:
+    if "preset" in data and data["preset"] not in PRESETS + RETIRED:
         raise ValueError("Invalid permission preset")
     overrides = data.get("repo_worktrees", {})
     bindings = data.get("mcp_bindings", {})

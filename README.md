@@ -93,17 +93,16 @@ python3 -m scripts.cli doctor
 
 ## Permission presets
 
-Choose a preset during setup. Personal installations default to Balanced and work installations to Restricted. Existing profiles keep their current rules until you choose a preset. Individual settings, repository rules and employer restrictions still apply.
+Choose a preset during setup. Personal installations default to Autonomous and work installations to Work. Existing profiles keep their current rules until you choose a preset. Individual settings, repository rules and employer restrictions still apply.
 
 | Preset | Ordinary dependencies and local development | Delivery for a requested implementation |
 | --- | --- | --- |
 | Autonomous | Allow | Merge after successful checks and required reviews |
-| Balanced | Allow | Open a PR and wait for merge authorization |
-| Restricted | Confirm | Confirm commits, pushes, PRs and merges |
+| Work | Confirm | Stop when the change is tested. You stage, commit, push, open the PR and merge |
 
 Review-only requests stay read-only. You can narrow any task, for example “keep this local”. Confirm consequential risks such as production writes or publication of private data. Presets set defaults for selected integrations only. Review the exact changes before switching, including any previous custom choices the preset would replace.
 
-To switch an existing installation, run these commands from the trusted checkout. Inspect the preview before each write. Use `balanced` or `restricted` instead of `autonomous` as needed.
+To switch an existing installation, run these commands from the trusted checkout. Inspect the preview before each write. Use `work` instead of `autonomous` as needed. An older profile with `balanced` or `restricted` keeps working with the rules you reviewed.
 
 ```sh
 python3 -m scripts.cli repair
