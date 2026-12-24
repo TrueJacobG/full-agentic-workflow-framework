@@ -10,6 +10,7 @@ from scripts.setup import (
     connections,
     delivery,
     permissions,
+    voice,
 )
 
 
@@ -47,6 +48,10 @@ def test_work(tmp_path: Path) -> None:
     assert data["permissions"]["jira.view"] == "allow"
     assert data["agents"] == ["codex"]
     assert data["browser"] == "brave"
+
+
+def test_given_no_writing_style_then_no_guide_is_made() -> None:
+    assert voice(lambda _: "  ") == ""
 
 
 def test_permissions() -> None:

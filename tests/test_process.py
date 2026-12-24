@@ -80,8 +80,11 @@ def test_session(tmp_path: Path) -> None:
         "",
         "APPLY",
         "APPLY",
+        "casual, short sentences",
     ]
     call(*command, "configure", "--apply", stdin="\n".join(answers) + "\n")
+    guide = root / "local/voice.md"
+    assert guide.read_text() == "# How I write\n\ncasual, short sentences\n"
     assert "obsidian-markdown" in call(*command, "packs")
     (home / "app/.git").mkdir(parents=True)
     call(*command, "discover", "--apply", stdin="APPLY\n")

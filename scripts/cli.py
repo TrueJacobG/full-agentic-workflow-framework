@@ -28,7 +28,7 @@ from .manual import check_rollback, inspect_manual, repair
 from .policy import AGENTS, OPT_IN, PRESETS, protected, validate
 from .readiness import readiness
 from .runtime import freeze, revision, verified
-from .setup import check_choices, configure, connections, set_preset
+from .setup import check_choices, configure, connections, set_preset, voice
 
 
 def source(base: Path, name: str) -> str:
@@ -233,6 +233,9 @@ def run(
         )
         if commit and ask("Type APPLY to save this draft locally: ") == "APPLY":
             write(local / "profile.json", json.dumps(candidate, indent=2) + "\n")
+            guide = local / "voice.md"
+            if not (guide.exists() or guide.is_symlink()) and (style := voice(ask)):
+                write(guide, style)
         return 0
     guard = ""
     if action == "rollback":

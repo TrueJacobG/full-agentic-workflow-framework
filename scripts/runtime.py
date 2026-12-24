@@ -15,12 +15,14 @@ FILES = (
     "scripts/policy.py",
     "scripts/project.py",
     "scripts/source.py",
+    "scripts/sweeps.py",
 )
 
-
+# Earlier guards stay valid, so they can still be replaced or restored.
+BEFORE_SWEEPS = tuple(name for name in FILES if name != "scripts/sweeps.py")
 LEGACY = tuple(
     name
-    for name in FILES
+    for name in BEFORE_SWEEPS
     if name not in ("scripts/project.py", "scripts/source.py", "scripts/edits.py")
 )
 
@@ -46,7 +48,7 @@ def verified(home: Path, key: str) -> Path:
     root = directory(home, key)
     entries = list(root.rglob("*"))
     names = {str(p.relative_to(root)) for p in entries}
-    manifests = (FILES, LEGACY, (*LEGACY, "scripts/project.py"))
+    manifests = (FILES, BEFORE_SWEEPS, LEGACY, (*LEGACY, "scripts/project.py"))
     if any(p.is_symlink() for p in entries) or not any(
         names == {*manifest, "scripts"} and revision(root, manifest) == key
         for manifest in manifests
