@@ -226,7 +226,6 @@ def test_given_ordinary_command_when_run_then_allowed(
         "echo '// @ts-ignore' >> a.ts",
         "git submodule update --init",
         "git revert HEAD",
-        "git -c user.name=x log",
         "bash -c 'echo hi'",
     ],
 )

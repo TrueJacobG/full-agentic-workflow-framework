@@ -1,4 +1,5 @@
 import re
+from functools import lru_cache
 from itertools import pairwise
 from pathlib import Path
 from typing import Any
@@ -14,6 +15,11 @@ DELIVERY = (
     "github.merge",
 )
 OPT_IN = ("git.chain", "git.stage_all", "git.ai_attribution")
+RULE_HINTS = {
+    "git.chain": ", so run the commit or push as a command of its own",
+    "git.stage_all": ", so name the files to stage",
+    "git.ai_attribution": ", so leave the AI tool out of the text",
+}
 HOOKS = {
     "claude": ".claude/settings.json",
     "codex": ".codex/hooks.json",
@@ -88,12 +94,33 @@ SETUP_FILES = (
 GIT_CONFIG_FILES = {"config", "config.worktree"}
 
 
+class Level(str):
+    """A decision, plus the rule behind it so a refusal can name that rule."""
+
+    why: str
+
+    def __new__(cls, value: str, why: str = "") -> "Level":
+        level = super().__new__(cls, value)
+        level.why = why
+        return level
+
+
 def under(path: Path, roots: list[Path]) -> bool:
-    text = str(path).casefold()
-    folded = [str(root).casefold() for root in roots]
-    return any(text == root or text.startswith(root + "/") for root in folded)
+    return (str(path).casefold() + "/").startswith(folded(tuple(roots)))
 
 
+@lru_cache(maxsize=64)
+def folded(roots: tuple[Path, ...]) -> tuple[str, ...]:
+    return tuple(str(root).casefold().rstrip("/") + "/" for root in roots)
+
+
+@lru_cache(maxsize=1)
+def locations(path: Path) -> tuple[Path, ...]:
+    """The path as written and with its links followed, once if both are the same."""
+    return tuple({path.absolute(), path.resolve()})
+
+
+@lru_cache(maxsize=64)
 def home_roots(home: Path, entries: tuple[str, ...]) -> list[Path]:
     roots = [home / entry for entry in entries]
     return [*roots, *(root.resolve() for root in roots)]
@@ -138,16 +165,13 @@ def protected_with_roots(
         or SECRET_SEGMENTS.intersection(s.casefold() for s in p.parts)
         or in_git(p, {"hooks"})
         or credential_name(p, exceptions or [])
-        for p in (path.absolute(), path.resolve())
+        for p in locations(path)
     )
 
 
 def setup_file(path: Path, home: Path | None = None) -> bool:
     roots = home_roots(home or Path.home(), SETUP_FILES)
-    return any(
-        under(p, roots) or in_git(p, GIT_CONFIG_FILES)
-        for p in (path.absolute(), path.resolve())
-    )
+    return any(under(p, roots) or in_git(p, GIT_CONFIG_FILES) for p in locations(path))
 
 
 def decision(policy: dict[str, str], action: str) -> str:
@@ -162,6 +186,12 @@ def decision(policy: dict[str, str], action: str) -> str:
     if group != "block" and action not in policy and name + ".unknown" in policy:
         return policy[name + ".unknown"]
     return "block" if group == "block" else policy.get(action, group)
+
+
+def ruled(policy: dict[str, str], action: str) -> Level:
+    level = decision(policy, action)
+    hint = RULE_HINTS.get(action, "")
+    return Level(level, f"the rule for {action} is {level}{hint}")
 
 
 def validate(data: dict[str, Any]) -> None:

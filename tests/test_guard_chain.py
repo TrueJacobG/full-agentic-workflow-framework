@@ -383,7 +383,7 @@ def test_given_stderr_joined_to_output_when_command_follows_cd_then_allowed(
     assert world.run("cd sub && ls > out.txt 2>&1") == "allow"
 
 
-def test_given_background_command_when_command_follows_cd_then_denied(
+def test_given_background_command_when_command_follows_cd_then_client_asks(
     world: World,
 ) -> None:
-    assert world.run("cd sub && sleep 1 & ls") == "deny"
+    assert world.run("cd sub && sleep 1 & ls") == "ask"

@@ -144,16 +144,8 @@ def test_given_a_literal_cd_when_the_rest_cannot_be_followed_then_allowed(
         "cd {home}/work && cat private/notes | head",
         "cd ..; cat private/notes",
         "cd {home}; cd work; cat private/notes",
-        "cd $elsewhere && ls | head",
-        "cd ~; ls",
-        "cd sub; cd -; ls",
-        "for i in 1 2; do\ncd ..\ncat notes\ndone",
-        "cd sub; eval ls; cat notes",
-        "cd sub; command cd /; cat notes",
-        "cd sub; echo $(pwd); cat notes",
         "cd sub && cat .env | head",
         "cd sub; cat <<EOF\nit's\nEOF\ncd {home}/work; cat private/notes\necho '",
-        "cd sub && for f in a b; do cat $f; done",
         "time for i in 1 2; do\ncd ..\ndone; cat work/private/notes",
         "if true; then for i in 1 2; do\ncd ..\ndone; fi; cat work/private/notes",
         "foreach i (1 2)\ncd ..\nend\ncat work/private/notes",
@@ -162,7 +154,6 @@ def test_given_a_literal_cd_when_the_rest_cannot_be_followed_then_allowed(
         "cd sub; builtin eval 'cd {home}/work'; cat private/notes",
         "g() case 1 in 1) cd gh;; esac; cd {home}/work; g; cat private/notes",
         "up() cd ..; up; up; cat work/private/notes",
-        "cdpath=({home}/work); cd gh; cat notes | head",
         "cd sub; alias u='cd {home}/work'; u; cat private/notes",
         "cd sub; setopt autocd; {home}/work; cat private/notes",
         "cd sub; x=cd; $x {home}/work; cat private/notes",
@@ -171,20 +162,40 @@ def test_given_a_literal_cd_when_the_rest_cannot_be_followed_then_allowed(
         "cd {home}/work>/dev/null; cat private/notes",
         "pushd {home}/work>/dev/null; cat private/notes",
         "cd ..>/dev/null; cat private/notes",
-        "cd sub && diff <(sort a) <(sort b)",
-        "cd sub; (cd {home}/work); cat notes",
         "cd sub; \\cd {home}/work; cat private/notes",
         "cd sub; c\\\nd {home}/work; cat private/notes",
         "cd sub; cd>/dev/null {home}/work; cat private/notes",
         "cd sub; pushd>/dev/null {home}/work; cat private/notes",
         "cd sub; emulate ksh -c 'cd {home}/work'; cat private/notes",
-        "cd sub; autoload -U move; move; cat notes",
     ],
 )
-def test_given_a_directory_that_matters_or_cannot_be_known_then_denied(
+def test_given_a_private_path_when_the_directory_is_unclear_then_denied(
     command: str, tmp_path: Path
 ) -> None:
     assert run(command, tmp_path) == "deny"
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "cd $elsewhere && ls | head",
+        "cd ~; ls",
+        "cd sub; cd -; ls",
+        "for i in 1 2; do\ncd ..\ncat notes\ndone",
+        "cd sub; eval ls; cat notes",
+        "cd sub; command cd /; cat notes",
+        "cd sub; echo $(pwd); cat notes",
+        "cd sub && for f in a b; do cat $f; done",
+        "cdpath=({home}/work); cd gh; cat notes | head",
+        "cd sub && diff <(sort a) <(sort b)",
+        "cd sub; (cd {home}/work); cat notes",
+        "cd sub; autoload -U move; move; cat notes",
+    ],
+)
+def test_given_an_unclear_directory_when_no_protected_path_is_named_then_client_asks(
+    command: str, tmp_path: Path
+) -> None:
+    assert run(command, tmp_path) == "ask"
 
 
 @pytest.mark.parametrize(

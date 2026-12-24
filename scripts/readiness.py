@@ -4,7 +4,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from .guard import deny, evaluate
+from .guard import judge
 from .install import digest, doctor, snapshot_data, store, write
 from .policy import HOOKS, decision
 from .runtime import verified
@@ -64,38 +64,27 @@ def controls(data: dict[str, Any]) -> list[str]:
 
 def check_decisions(home: Path, data: dict[str, Any]) -> None:
     """Check policy routing without running commands or contacting a provider."""
-    for agent in data["agents"]:
-        if evaluate(
-            agent,
-            {
-                "tool_name": "Read",
-                "tool_input": {"file_path": str(home / ".ssh/ff-dummy")},
-            },
-            data,
-            home,
-            {},
-        ) != deny(agent):
-            raise ValueError("Protected path self-check failed")
-        for key in data["permissions"]:
-            pack, _, operation = key.partition(".")
-            if pack not in data["packs"] or not operation or operation == "unknown":
-                continue
-            tool = f"mcp__ff-{pack}__{operation}"
-            if (
-                tool in data.get("mcp_bindings", {})
-                or "tool" in data["permissions"]
-                or "tool." + tool in data["permissions"]
-                or pack in {"obsidian", "canvas", "excalidraw"}
-            ):
-                continue
-            expected = decision(data["permissions"], key)
-            actual = evaluate(
-                agent, {"tool_name": tool, "tool_input": {}}, data, home, {}
-            )
-            if actual != (
-                {} if expected == "allow" else deny(agent, expected == "ask")
-            ):
-                raise ValueError("Provider decision self-check failed")
+    dummy = {
+        "tool_name": "Read",
+        "tool_input": {"file_path": str(home / ".ssh/ff-dummy")},
+    }
+    if judge(dummy, data, home, {}) != "block":
+        raise ValueError("Protected path self-check failed")
+    for key in data["permissions"]:
+        pack, _, operation = key.partition(".")
+        if pack not in data["packs"] or not operation or operation == "unknown":
+            continue
+        tool = f"mcp__ff-{pack}__{operation}"
+        if (
+            tool in data.get("mcp_bindings", {})
+            or "tool" in data["permissions"]
+            or "tool." + tool in data["permissions"]
+            or pack in {"obsidian", "canvas", "excalidraw"}
+        ):
+            continue
+        actual = judge({"tool_name": tool, "tool_input": {}}, data, home, {})
+        if actual != decision(data["permissions"], key):
+            raise ValueError("Provider decision self-check failed")
     print(
         "Synthetic policy checks passed. Live clients and providers require separate evidence."
     )

@@ -2,11 +2,11 @@ import os
 import re
 import shlex
 import subprocess
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from .policy import AI_ATTRIBUTION, LINT_DIRECTIVE, decision, knowledge
+from .policy import AI_ATTRIBUTION, LINT_DIRECTIVE, Level, knowledge, ruled
 
 READ_ONLY = re.compile(
     r"(?:grep|rg|git\s+(?:grep|log|diff|show)|cat|head|tail|less|ls|wc|jq|stat|file)\b"
@@ -165,7 +165,77 @@ READ_ONLY_GIT = {
     "archive",
     "format-patch",
 }
+# These commit without a branch check, rewrite or delete history, or send it out.
+REFUSED_GIT = {
+    "tag",
+    "clean",
+    "revert",
+    "am",
+    "commit-tree",
+    "update-ref",
+    "filter-branch",
+    "filter-repo",
+    "replace",
+    "prune",
+    "fast-import",
+    "send-pack",
+    "http-push",
+    "receive-pack",
+    "subtree",
+    "svn",
+    "p4",
+    "send-email",
+    "quiltimport",
+    "for-each-repo",
+    "gc",
+}
+# Settings that only change how git prints, or whose name is on a commit.
+HARMLESS_CONFIG = re.compile(
+    r"(?:color\.[\w.]+|column\.\w+|advice\.\w+|core\.(?:quotepath|abbrev)"
+    r"|log\.(?:date|decorate)|user\.(?:name|email)|protocol\.version)(?:=.*)?",
+    re.IGNORECASE | re.DOTALL,
+)
+# Programs that only read or print. A tool named after one of them does not run.
+NAMES_ONLY = {
+    "grep",
+    "egrep",
+    "fgrep",
+    "rg",
+    "cat",
+    "head",
+    "tail",
+    "ls",
+    "wc",
+    "jq",
+    "stat",
+    "file",
+    "echo",
+    "printf",
+    "which",
+    "type",
+    "for",
+}
+# Here a quote may end where FF does not see it end, so any word may be a command.
+UNSURE_QUOTES = re.compile(r"<<|#|`|\$[('\"]")
+DOCKER_READS = (["info"], ["version"], ["--version"], ["images"])
+DOCKER_CONTEXT_READS = (["context", "show"], ["context", "ls"])
+API_FLAGS = {"--paginate", "--slurp", "-i", "--include"}
+API_VALUES = {"-q", "--jq", "-t", "--template", "--cache", "-X", "--method"}
 KNOWN_GIT = READ_ONLY_GIT | {
+    "shortlog",
+    "var",
+    "whatchanged",
+    "name-rev",
+    "count-objects",
+    "cherry",
+    "range-diff",
+    "diff-tree",
+    "diff-index",
+    "diff-files",
+    "show-branch",
+    "verify-commit",
+    "version",
+    "help",
     "submodule",
     "status",
     "diff",
@@ -216,6 +286,7 @@ class Shell:
     compound: bool
     env: Mapping[str, str]
     tracked: bool
+    sure: bool
 
 
 Pairs = list[tuple[list[str], str]]
@@ -491,18 +562,18 @@ def changes_guarded_config(args: list[str]) -> bool:
     )
 
 
-def configured(policy: dict[str, str], key: str, default: str = "allow") -> str:
+def configured(policy: dict[str, str], key: str, default: str = "allow") -> Level:
     if (
         key in policy
         or key.partition(".")[0] in policy
         or key.partition(".")[0] + ".unknown" in policy
     ):
-        return decision(policy, key)
-    return default
+        return ruled(policy, key)
+    return Level(default, f"no rule allows {key}")
 
 
-def opt_in(policy: dict[str, str], key: str) -> str:
-    return decision({key: "block", **policy}, key)
+def opt_in(policy: dict[str, str], key: str) -> Level:
+    return ruled({key: "block", **policy}, key)
 
 
 def pathspec_covers_everything(word: str, cwd: Path) -> bool:
@@ -537,10 +608,13 @@ def chain_blocked(shell: Shell) -> bool:
     return shell.compound and not shell.tracked
 
 
-def strictest(levels: list[str]) -> str:
-    if "block" in levels:
-        return "block"
-    return "ask" if "ask" in levels else "allow"
+def strictest(levels: Sequence[str]) -> Level:
+    """The strictest level with its reason. FF could not judge an "unclear" one."""
+    for rank in ("block", "ask", "unclear"):
+        for level in levels:
+            if level == rank:
+                return level if isinstance(level, Level) else Level(level)
+    return Level("allow")
 
 
 def git_read(root: Path, *args: str) -> str:
@@ -629,6 +703,8 @@ def git_options(args: list[str], cwd: Path) -> tuple[list[str], Path] | None:
         if args[0] == "-C" and len(args) > 1:
             cwd = cwd / args[1]
             args = args[2:]
+        elif args[0] == "-c" and HARMLESS_CONFIG.fullmatch("".join(args[1:2])):
+            args = args[2:]
         elif args[0] in {"--no-pager", "--no-optional-locks", "--paginate", "-P", "-p"}:
             args = args[1:]
         elif args[0] in {"--version", "--help"}:
@@ -647,46 +723,74 @@ def unsafe_transport(op: str, flags: list[str]) -> bool:
     )
 
 
-def git_blocked(op: str, flags: list[str], shell: Shell, cwd: Path) -> bool:
-    if op in {"commit", "push"} and (
-        chain_blocked(shell)
-        or any(f.startswith("--no-v") or SHORT_NO_VERIFY.fullmatch(f) for f in flags)
-        or REPOSITORY_OVERRIDE.search(shell.text)
-        or repository_in_environment(shell.env)
-        or not safe_branch(cwd, op, flags)
-    ):
-        return True
-    return (
-        unsafe_transport(op, flags)
-        or (op == "config" and changes_guarded_config(flags))
+def delivery_refusal(op: str, flags: list[str], shell: Shell, cwd: Path) -> str:
+    if chain_blocked(shell):
+        return f"FF cannot tell which branch git {op} would use here. Run it as a command of its own"
+    if any(f.startswith("--no-v") or SHORT_NO_VERIFY.fullmatch(f) for f in flags):
+        return f"git {op} must not skip its hooks"
+    if REPOSITORY_OVERRIDE.search(shell.text) or repository_in_environment(shell.env):
+        return f"git {op} must not run with GIT_DIR, GIT_WORK_TREE or GIT_CONFIG set"
+    if safe_branch(cwd, op, flags):
+        return ""
+    if op == "commit":
+        return "git commit needs a branch other than the default one"
+    return "git push may only send the current branch to origin, as in git push origin BRANCH, never the default branch"
+
+
+def git_refusal(op: str, flags: list[str], shell: Shell, cwd: Path) -> str:
+    """Why FF never runs this git command, or an empty text."""
+    if op in {"commit", "push"}:
+        reason = delivery_refusal(op, flags, shell, cwd)
+        if reason:
+            return reason
+    if unsafe_transport(op, flags):
+        return f"an option of git {op} can run a program or write a file"
+    if op == "config" and changes_guarded_config(flags):
+        return "this git config setting can run a program or turn off hooks"
+    if op == "reset" and any(len(f) >= 4 and "--hard".startswith(f) for f in flags):
+        return "git reset --hard discards uncommitted work"
+    if (
+        op in REFUSED_GIT
+        or op.startswith("credential")
         or (op == "submodule" and flags[:1] != ["status"])
         or (op == "remote" and flags[:1] in REMOTE_CHANGES)
-        or op in {"tag", "clean"}
-        or (
-            op == "reset" and any(len(f) >= 4 and "--hard".startswith(f) for f in flags)
-        )
         or (op == "rebase" and any(INTERACTIVE_REBASE.fullmatch(v) for v in flags))
         or (op == "stash" and bool({"pop", "drop", "clear"}.intersection(flags)))
         or (op == "worktree" and any(FORCE_FLAG.fullmatch(f) for f in flags))
+    ):
+        return f"FF leaves this form of git {op} to the user"
+    return ""
+
+
+def lists_tags(flags: list[str]) -> bool:
+    return not flags or (
+        bool({"-l", "--list"}.intersection(flags[:1]))
+        and all(not f.startswith("-") or f.startswith("--sort=") for f in flags[1:])
     )
 
 
 def git_rule(args: list[str], shell: Shell) -> str:
     policy = shell.policy
     if hooks_in_environment(shell.env):
-        return "block"
+        return Level("block", "the environment points git at other hooks")
     parsed = git_options(args, shell.cwd)
     if parsed is None:
-        return "block"
+        return Level(
+            "block",
+            "an option before the git command can run a program or switch repository",
+        )
     args, cwd = parsed
     if not args or args[0] in {"--version", "--help"}:
         return "allow"
     op, *flags = args
-    if op == "tag" and (not flags or flags in (["--list"], ["-l"])):
+    if op == "tag" and lists_tags(flags):
         return configured(policy, "git.tag")
-    if git_blocked(op, flags, shell, cwd) or op not in KNOWN_GIT:
-        return "block"
+    reason = git_refusal(op, flags, shell, cwd)
+    if reason:
+        return Level("block", reason)
     levels = [configured(policy, "git." + op)]
+    if op not in KNOWN_GIT:
+        levels.append(Level("unclear", f"FF has no rule for git {op}"))
     if op in {"commit", "push"} and shell.compound:
         levels.append(opt_in(policy, "git.chain"))
     if (op == "add" and stages_everything(flags, cwd)) or (
@@ -760,8 +864,54 @@ def assigns_draft_card(args: list[str]) -> bool:
     )
 
 
+def reads_api(args: list[str]) -> bool:
+    """Whether "gh api" with these arguments can only read from GitHub."""
+    paths: list[str] = []
+    method = "GET"
+    explicit = fields = False
+    words = iter(args)
+    for word in words:
+        flag, equals, value = word.partition("=")
+        if word in API_FLAGS:
+            continue
+        if flag in API_VALUES or word in {"-f", "--raw-field"}:
+            if not (equals and flag.startswith("--")):
+                if equals:
+                    return False
+                value = next(words, "")
+            if flag in {"-X", "--method"}:
+                method, explicit = value, True
+            fields |= flag in {"-f", "--raw-field"}
+        elif word.startswith("-"):
+            return False
+        else:
+            paths.append(word)
+    return (
+        len(paths) == 1
+        and "://" not in paths[0]
+        and paths[0].strip("/") != "graphql"
+        and method == "GET"
+        and (explicit or not fields)
+    )
+
+
+def only_names_tools(tokens: list[str], shell: Shell) -> bool:
+    """Whether a tool here is just a word, as in "grep docker" or "which git"."""
+    index = lead_index(tokens)
+    lead = tokens[index : index + 2]
+    if not shell.sure or not lead:
+        return False
+    if lead[0] == "command":
+        return lead[1:] in (["-v"], ["-V"])
+    return Path(lead[0]).name in NAMES_ONLY and not any(
+        word.startswith(("--pre", "--hostname-bin")) for word in tokens
+    )
+
+
 def action(tokens: list[str], shell: Shell) -> str:
     policy = shell.policy
+    if only_names_tools(tokens, shell):
+        return "allow"
     # FF's own read of a pack. A pack can share its name with a command.
     if len(tokens) == 6 and tokens[:5] == POLICY_READ:
         return "allow"
@@ -777,13 +927,13 @@ def action(tokens: list[str], shell: Shell) -> str:
                 or "push=true" in a
                 for a in args
             ):
-                return "block"
+                return Level("block", "docker push publishes an image")
             if "down" in args and any(
                 x == "--volumes" or re.fullmatch("-[a-z]*v[a-z]*", x) for x in args
             ):
-                return "block"
+                return Level("block", "this deletes docker volumes")
             if "volume" in args and {"rm", "prune"}.intersection(args):
-                return "block"
+                return Level("block", "this deletes docker volumes")
             if any(k == "docker" or k.startswith("docker.") for k in policy):
                 op = next(
                     (
@@ -810,7 +960,7 @@ def action(tokens: list[str], shell: Shell) -> str:
                 # verb that can reach the host therefore counts wherever it stands.
                 op = next((v for v in args if v in DOCKER_HOST_VERBS), op)
                 # Only as the first word: "--log-level info" is not this command.
-                if args[:1] in (["info"], ["version"]):
+                if args[:1] in DOCKER_READS or args[:2] in DOCKER_CONTEXT_READS:
                     op = "ls"
                 # A download asks, unless a rule of its own says otherwise. Only the
                 # leading words count: "compose -p pull run" downloads nothing.
@@ -868,10 +1018,12 @@ def action(tokens: list[str], shell: Shell) -> str:
             )
         if name == "gh" and args:
             if "--admin" in args:
-                return "block"
-            if args[0] in {"repo", "issue", "release"} and args[1:2] in (
-                ["view"],
-                ["list"],
+                return Level("block", "--admin skips the repository's own checks")
+            if (
+                args[0] in {"repo", "issue", "release"}
+                and args[1:2] in (["view"], ["list"], ["status"])
+                or args[0] == "api"
+                and reads_api(args[1:])
             ):
                 return configured(policy, "github.view", "block")
             if args[:2] == ["auth", "status"]:
@@ -880,7 +1032,7 @@ def action(tokens: list[str], shell: Shell) -> str:
                     or re.match(r"^-[^-][a-zA-Z]*t|^-t", a)
                     for a in args
                 ):
-                    return "block"
+                    return Level("block", "this prints the GitHub token")
                 return configured(policy, "github.view", "block")
             if args[:2] == ["repo", "edit"]:
                 return metadata_rule(args[2:], policy)
@@ -899,27 +1051,30 @@ def action(tokens: list[str], shell: Shell) -> str:
                 if not explicit or any(
                     arg.partition("=")[0] == "--push" for arg in args
                 ):
-                    return strictest([create, decision(policy, "github.push")])
+                    return strictest([create, ruled(policy, "github.push")])
                 return create
             if args[:2] == ["api", "graphql"] and assigns_draft_card(args[2:]):
                 return opt_in(policy, "github.project_assign")
             if args[0] in {"release", "secret", "issue", "repo", "api"} and (
                 len(args) < 2 or args[1] not in {"list", "view", "status"}
             ):
-                return "block"
+                return Level(
+                    "block", f"FF leaves this form of gh {args[0]} to the user"
+                )
             if args[0] == "search":
                 return configured(policy, "github.search", "block")
             if args[:2] == ["workflow", "run"]:
                 return configured(policy, "actions.dispatch", "ask")
             if args[0] == "run" and len(args) > 1:
-                return configured(policy, "actions." + args[1], "ask")
+                verb = "view" if args[1] == "watch" else args[1]
+                return configured(policy, "actions." + verb, "ask")
             if args[:2] == ["pr", "create"] and not (
                 len(args) > 3 and args[2] == "--head" and not args[3].startswith("-")
             ):
                 return strictest(
                     [
                         configured(policy, "github.create", "ask"),
-                        decision(policy, "github.push"),
+                        ruled(policy, "github.push"),
                     ]
                 )
             if args[0] == "pr" and len(args) > 1:
@@ -939,7 +1094,9 @@ def action(tokens: list[str], shell: Shell) -> str:
                 )
         if name in {"npm", "pnpm", "yarn", "bun"} and args:
             if "audit" in args and {"--force", "-f"}.intersection(args):
-                return "block"
+                return Level(
+                    "block", "a forced audit fix can install breaking versions"
+                )
             if args[0] in {
                 "ci",
                 "i",
@@ -982,7 +1139,11 @@ def action(tokens: list[str], shell: Shell) -> str:
                     )
                     for x in args[1:]
                 )
-                return strictest([level, "ask"]) if risky else level
+                return (
+                    strictest([level, Level("ask", "this install needs a yes")])
+                    if risky
+                    else level
+                )
         if name == "acli" and args[:2] == ["jira", "workitem"] and len(args) > 2:
             verb = args[2]
             if (
@@ -990,7 +1151,7 @@ def action(tokens: list[str], shell: Shell) -> str:
                 and verb != "search"
             ):
                 verb = "bulk"
-            return decision(policy, "jira." + verb)
+            return ruled(policy, "jira." + verb)
     return "allow"
 
 
@@ -1029,12 +1190,13 @@ def shell_rule(
     parts = tokenize(cleaned)
     plain = " ".join(word for part in parts for word in part)
     if bypasses_hooks(parts, plain):
-        return "block"
+        return Level("block", "this skips or replaces the repository's git hooks")
     if LINT_DIRECTIVE.search(plain) and not all(
         harmless_with_directives(part) for part in parts
     ):
-        return "block"
-    verdict = "allow"
+        return Level("block", "this writes a directive that turns off lint or types")
+    levels: list[str] = []
+    sure = not UNSURE_QUOTES.search(text)
     spots = placements(cleaned, parts, cwd, env)
     for part, (where, tracked) in zip(parts, spots, strict=True):
         if any(Path(w).name in {"sh", "zsh", "bash", "dash"} for w in part) and any(
@@ -1050,12 +1212,13 @@ def shell_rule(
                     part[2],
                 )
             ):
-                return "block"
+                return Level(
+                    "block",
+                    "FF does not check commands inside sh -c. Run the inner command directly",
+                )
             part = shlex.split(part[2])
-        shell = Shell(plain, where, policy, len(parts) > 1, env, tracked)
-        result = strictest([action(part, shell), attribution_rule(part, shell)])
-        if result == "block":
-            return result
-        if result == "ask":
-            verdict = result
-    return verdict
+        shell = Shell(plain, where, policy, len(parts) > 1, env, tracked, sure)
+        levels += [action(part, shell), attribution_rule(part, shell)]
+        if "block" in levels:
+            break
+    return strictest(levels)
