@@ -13,11 +13,11 @@ def test_full_cycle(tmp_path: Path) -> None:
     (repo / "local").mkdir(parents=True)
     (repo / "core").mkdir()
     (repo / "core/session.md").write_text("rules")
-    (repo / "skills/ff-help").mkdir(parents=True)
-    (repo / "skills/ff-help/SKILL.md").write_text("guide")
+    (repo / "skills/ff-setup").mkdir(parents=True)
+    (repo / "skills/ff-setup/SKILL.md").write_text("guide")
     data = json.loads(Path("profile.example.json").read_text())
     data.update(
-        skills=["ff-help"],
+        skills=["ff-setup"],
         agents=["codex", "claude", "copilot", "agy"],
         roots=[str(home)],
     )
@@ -26,14 +26,14 @@ def test_full_cycle(tmp_path: Path) -> None:
     assert run(repo, home, "install", False) == 0
     assert not (home / ".codex").exists()
     assert run(repo, home, "install", True, lambda q: "APPLY") == 0
-    assert (home / ".claude/skills/ff-help/SKILL.md").read_text() == "guide"
+    assert (home / ".claude/skills/ff-setup/SKILL.md").read_text() == "guide"
     assert run(repo, home, "doctor", False) == 0
     assert run(repo, home, "update", True) == 0
     data["skills"] = []
     (repo / "local/profile.json").write_text(json.dumps(data))
     assert run(repo, home, "doctor", False) == 1
     assert run(repo, home, "update", True, lambda q: "APPLY") == 0
-    assert not (home / ".claude/skills/ff-help/SKILL.md").exists()
+    assert not (home / ".claude/skills/ff-setup/SKILL.md").exists()
     assert run(repo, home, "uninstall", True, lambda q: "APPLY") == 0
     assert not (home / ".codex/AGENTS.md").exists()
 

@@ -22,26 +22,13 @@
   "packs": [],
   "skills": [
     "ff-setup",
-    "ff-help",
-    "ff-personalize",
-    "ff-improve",
-    "ff-discover",
-    "ff-memory",
-    "ff-audit",
-    "ff-doctor",
-    "ff-update",
-    "ff-writing",
-    "ff-design",
+    "ff-plan",
     "ff-investigate",
     "ff-answer",
-    "ff-plan",
     "ff-check",
     "ff-review",
     "ff-pr",
-    "ff-release-notes",
-    "ff-research",
-    "ff-handoff",
-    "ff-web"
+    "ff-notes"
   ],
   "permissions": {
     "dependencies.restore": "allow",

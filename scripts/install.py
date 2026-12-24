@@ -15,29 +15,40 @@ LINK = "\0symlink:"
 SKILLS = {
     "ff-" + name
     for name in (
-        "help",
         "setup",
-        "update",
-        "personalize",
-        "improve",
-        "discover",
-        "memory",
-        "audit",
-        "doctor",
-        "writing",
-        "design",
+        "plan",
         "investigate",
         "answer",
-        "plan",
         "check",
         "review",
         "pr",
-        "release-notes",
-        "research",
-        "handoff",
-        "web",
+        "notes",
     )
 }
+# Older profiles still name these. Their files are removed on the next update.
+RENAMED = {
+    "ff-help": "ff-setup",
+    "ff-update": "ff-setup",
+    "ff-personalize": "ff-setup",
+    "ff-improve": "ff-setup",
+    "ff-discover": "ff-setup",
+    "ff-doctor": "ff-setup",
+    "ff-memory": "ff-notes",
+    "ff-handoff": "ff-notes",
+    "ff-research": "ff-plan",
+    "ff-audit": "ff-review",
+    "ff-design": "ff-review",
+    "ff-web": "ff-review",
+    "ff-writing": "ff-pr",
+    "ff-release-notes": "ff-pr",
+}
+
+
+def current_skills(names: list[str]) -> list[str]:
+    chosen = list(dict.fromkeys(RENAMED.get(name, name) for name in names))
+    if set(chosen) - SKILLS:
+        raise ValueError("Unknown FF skill")
+    return chosen
 
 
 def digest(value: str | None) -> str:
@@ -60,7 +71,7 @@ def check(home: Path, path: Path) -> None:
             len(rel.parts) == 4
             and rel.parts[0] in (".agents", ".claude")
             and rel.parts[1] == "skills"
-            and rel.parts[2] in SKILLS
+            and rel.parts[2] in SKILLS | RENAMED.keys()
             and rel.name == "SKILL.md"
         )
     ):

@@ -1,7 +1,6 @@
----
-name: ff-writing
-description: Edit commits, PRs, READMEs, release notes and user-facing text. Use for unslop, voice, clarity or a prose audit.
----
+# Writing
+
+For commits, pull requests, READMEs, release notes, replies and text in a product.
 
 Start with the change or decision the reader needs. Name the audience, action and evidence privately. If a reader has to dig through a setup paragraph to find the point, move the point up. Keep the author's vocabulary and certainty. Don't invent experience, metrics, testimonials or reasons.
 
