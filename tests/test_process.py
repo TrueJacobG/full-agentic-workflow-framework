@@ -75,6 +75,7 @@ def test_session(tmp_path: Path) -> None:
         "",
         "APPLY",
         "",
+        "none",
         "APPLY",
         clients,
         "APPLY",

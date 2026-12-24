@@ -38,6 +38,7 @@ def test_work(tmp_path: Path) -> None:
             "",
             "",
             "",
+            "",
         ]
     )
     data = configure(
@@ -49,6 +50,8 @@ def test_work(tmp_path: Path) -> None:
     assert data["permissions"]["jira.view"] == "allow"
     assert data["agents"] == ["codex"]
     assert data["browser"] == "brave"
+    assert {"slack", "google", "vault"} <= set(data["mandatory_blocks"])
+    assert data["permissions"]["slack"] == "block"
 
 
 def test_given_no_writing_style_then_no_guide_is_made() -> None:

@@ -79,7 +79,7 @@ def check_decisions(home: Path, data: dict[str, Any]) -> None:
             tool in data.get("mcp_bindings", {})
             or "tool" in data["permissions"]
             or "tool." + tool in data["permissions"]
-            or pack in {"obsidian", "canvas", "excalidraw"}
+            or pack == "obsidian"
         ):
             continue
         actual = judge({"tool_name": tool, "tool_input": {}}, data, home, {})

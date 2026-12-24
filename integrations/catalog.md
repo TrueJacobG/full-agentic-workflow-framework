@@ -41,18 +41,43 @@ The action columns describe the proposed starting policy after selection. Each p
 | [Figma](https://developers.figma.com/docs/figma-mcp-server/) | Add `https://mcp.figma.com/mcp`. Read a linked frame and compare its dimensions with the design. | Export assets or change designs. | Broad file export and sharing. |
 | [Miro](https://developers.miro.com/docs/connecting-to-miro-mcp) | Add `https://mcp.miro.com/`. Verify one linked board item's type. | Add, move or edit items. | Delete boards, invite users or change sharing. |
 | [Phrase Strings](https://support.phrase.com/hc/en-us/articles/5808300599068-Using-the-CLI-Strings) | Select the existing project sync script. Verify its locale targets without reading credentials. | Approve local writes once for routine pulls. Check locale keys, placeholders, unexpected deletions and the diff after each sync. Ask separately for uploads. | Project deletion, unapproved overwrite or publishing. |
-| [Jenkins](https://plugins.jenkins.io/mcp-server/) | Ask the administrator for the approved controller's Streamable HTTP endpoint ending in `/mcp-server/mcp`. Verify a non-production build result. | Trigger, rerun or cancel a build. | Install plugins, execute controller scripts, access credentials or change jobs. |
+| Jenkins | Use FF's own reader, described [below](#jenkins). Verify the result of one build against its page. | Nothing. The reader cannot trigger, rerun or cancel. | Everything except reading a build. |
+| [SonarQube](https://github.com/SonarSource/sonarqube-mcp-server) | Run the official server locally with `SONARQUBE_READ_ONLY=true`, `TELEMETRY_DISABLED=true` and a pinned image. The user adds a token that can only browse. Verify the quality gate of one pull request. | Change the status of an issue. | Administration, tokens and changes to quality gates or profiles. |
+| Dependabot | Comes with GitHub. Its pull requests are ordinary pull requests. | Merge an update. | Dismissing security alerts. |
 
 For a ticket, follow authorized links to the epic, PRD, specifications, comments, designs, boards, code and PR reviews. Reconcile conflicting evidence before planning. Flag inaccessible evidence. A link does not grant access.
+
+### Jenkins
+
+`python3 -m scripts.jenkins` reads one build and nothing else. It sends only GET requests, only to the saved address, never follows a redirect and hides what looks like a password, token or email. The hiding is a best effort, so treat a log as private. It needs the pack `jenkins` and `jenkins.view` set to allow.
+
+1. The user runs `python3 -m scripts.jenkins setup` in a terminal. An agent cannot do this step. It asks for the address and the user, then macOS asks for the API token and keeps it in the Keychain. Prefer a Jenkins user that can only read.
+2. Take the link to the build from the failed check on the pull request.
+3. `python3 -m scripts.jenkins status LINK` shows the result, the failed stages and the failed tests. Start here.
+4. `python3 -m scripts.jenkins log LINK --search WORD` shows the lines around a word. Without `--search` it shows the last 150 lines.
+
+The guard refuses commands that print a password from the Keychain, so an agent cannot read the token directly. The first read can show a macOS prompt for the user.
+
+### Logs, queues and packages
+
+FF does not connect to these. Their data can hold personal information.
+
+| Service | What to do |
+| --- | --- |
+| Kibana, Graylog | Write the query for the user to run. Say which index or stream, which time range and which fields to return. Ask for a count or for lines without personal data. |
+| RabbitMQ | Read the exchanges, queues and consumers from the code. Ask the user for queue length or error counts. Never ask for a message body. |
+| Nexus | The build tool uses it. Read versions from the build files. Ask the user when a package cannot be resolved. |
+
+### Off limits
+
+Setup asks which services AI must never use: `slack`, `google` for Gmail, Calendar, Drive, Docs and Meet, and `vault` for HashiCorp Vault. At work all three are chosen by default and become mandatory blocks. The guard then refuses their MCP servers, their addresses in web tools and in curl, wget or open, and their command line programs. It recognizes a server by its name, so a server with an unrelated name can slip past. Do not connect these services at all, and turn them off in the client's connector list. When a task needs something from them, ask the user to paste the relevant part.
 
 ## Knowledge and local diagrams
 
 | Pack and setup | Verify | Permission boundary |
 | --- | --- | --- |
-| [Obsidian](https://github.com/obsidianmd/obsidian-skills) | Select each vault and permitted subtree separately. Offer upstream Markdown, Canvas and CLI skills. Verify reading an approved fixture in a new session from each workspace root. After write approval create, reopen and remove a disposable note. | Keep excluded subtrees outside every route, including indexing, search, plugins and symlinks. If that is impossible, use a separate agent-only vault or disable access. Never remove the vault on disconnect. |
+| [Obsidian](https://github.com/obsidianmd/obsidian-skills) | Select each vault and permitted subtree separately. Offer the upstream Markdown skill. The Obsidian app and its CLI are not needed, since notes are plain Markdown files. Verify reading an approved fixture in a new session from each workspace root. After write approval create, reopen and remove a disposable note. | Keep excluded subtrees outside every route, including indexing, search, plugins and symlinks. If that is impossible, use a separate agent-only vault or disable access. Never remove the vault on disconnect. |
 | [Mermaid](https://github.com/obsidianmd/obsidian-help/blob/master/en/Editing%20and%20formatting/Advanced%20formatting%20syntax.md) | Use a fenced Mermaid block in an approved Markdown note. Preview the diagram locally and check [GitHub compatibility](https://docs.github.com/en/get-started/writing-on-github/working-with-advanced-formatting/creating-diagrams) for shared specs. | Inherit the document's write permissions. Block external rendering of private diagrams. |
-| [Canvas](https://github.com/obsidianmd/obsidian-skills) | Choose the JSON Canvas skill for linked notes. Open a sample with two nodes and verify their connection. | Ask before linking private notes to shared content. |
-| [Excalidraw](https://github.com/zsviczian/obsidian-excalidraw-plugin) | Optional community extension. Require separate author, version and vault-access approval. Enable through Obsidian's community plugin manager only in a permitted vault. Reopen a local sample drawing. | Never upload drawings automatically. Disable the extension on removal and retain drawing files. |
 | [Context7](https://github.com/upstash/context7) | Use an existing connector or add `https://mcp.context7.com/mcp`. Resolve a public library name and request one version-specific example. | Restrict requests to public technical facts. Never send source files, ticket text or internal names. |
 
 ## Infrastructure, telemetry and product services

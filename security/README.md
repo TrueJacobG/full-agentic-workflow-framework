@@ -22,6 +22,8 @@ Some commands are unclear: FF cannot tell which folder they run in, or has no ru
 
 List every folder AI must not read, such as `SECRET` in a vault, under `private` in the profile. FF refuses direct paths into it, and also searches, copies, `find -exec` and wildcards that would take it in from a folder above. A search passes when its last filter leaves the folder out, with `rg -g '!SECRET'`, `grep -r --exclude-dir=SECRET` or the same glob in the client's search tool. The Obsidian app has no such filter, so its commands are refused for a vault with a private folder. File names can still be listed. FF cannot see what a script or a path in a variable reads, so add the folder to each client's own deny rules too.
 
+A service set to block under `slack`, `google` or `vault` is refused through its MCP server, its web address and its program. See [off limits](../integrations/catalog.md#off-limits). Commands that print a password from the macOS Keychain are always refused.
+
 A tool name that is only a word, as in `grep docker` or `which git`, does not count as running that tool. `git -c` is accepted only for settings that change printing, the protocol version or the commit author.
 
 The hook also denies changes to core.hooksPath and other config keys that run programs, HUSKY=0, GIT_DIR, GIT_WORK_TREE and GIT_CONFIG variables on commit or push, git options that run a program, combined short forms of the no-verify flag, unreadable patches, and lint directives written through the shell. Searching for them with grep or rg is allowed. Edit rules under permissions.ask in a project's .claude/settings.json ask on Claude, Copilot and Antigravity and deny on Codex.
