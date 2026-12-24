@@ -1,4 +1,5 @@
 import re
+from functools import lru_cache
 from itertools import pairwise
 from pathlib import Path
 from typing import Any
@@ -105,11 +106,21 @@ class Level(str):
 
 
 def under(path: Path, roots: list[Path]) -> bool:
-    text = str(path).casefold()
-    folded = [str(root).casefold() for root in roots]
-    return any(text == root or text.startswith(root + "/") for root in folded)
+    return (str(path).casefold() + "/").startswith(folded(tuple(roots)))
 
 
+@lru_cache(maxsize=64)
+def folded(roots: tuple[Path, ...]) -> tuple[str, ...]:
+    return tuple(str(root).casefold().rstrip("/") + "/" for root in roots)
+
+
+@lru_cache(maxsize=1)
+def locations(path: Path) -> tuple[Path, ...]:
+    """The path as written and with its links followed, once if both are the same."""
+    return tuple({path.absolute(), path.resolve()})
+
+
+@lru_cache(maxsize=64)
 def home_roots(home: Path, entries: tuple[str, ...]) -> list[Path]:
     roots = [home / entry for entry in entries]
     return [*roots, *(root.resolve() for root in roots)]
@@ -154,16 +165,13 @@ def protected_with_roots(
         or SECRET_SEGMENTS.intersection(s.casefold() for s in p.parts)
         or in_git(p, {"hooks"})
         or credential_name(p, exceptions or [])
-        for p in (path.absolute(), path.resolve())
+        for p in locations(path)
     )
 
 
 def setup_file(path: Path, home: Path | None = None) -> bool:
     roots = home_roots(home or Path.home(), SETUP_FILES)
-    return any(
-        under(p, roots) or in_git(p, GIT_CONFIG_FILES)
-        for p in (path.absolute(), path.resolve())
-    )
+    return any(under(p, roots) or in_git(p, GIT_CONFIG_FILES) for p in locations(path))
 
 
 def decision(policy: dict[str, str], action: str) -> str:

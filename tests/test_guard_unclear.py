@@ -1,5 +1,6 @@
 import json
 import subprocess
+import time
 from pathlib import Path
 from typing import Any
 
@@ -176,6 +177,24 @@ def test_given_a_refusal_then_it_names_the_rule(
     decision, text = ask_guard(command, tmp_path, AUTONOMOUS)
     assert decision == "deny"
     assert reason in text
+
+
+@pytest.mark.parametrize("folders", [1, 3, 200])
+def test_given_a_long_unclear_command_then_it_is_judged_before_a_hook_times_out(
+    folders: int, tmp_path: Path
+) -> None:
+    moves = "".join(f"cd sub{i}; echo $x\n" for i in range(folders))
+    words = "".join(f"echo src/{i}/a{i}.ts 'w {i}' --f{i}=v{i}\n" for i in range(1000))
+    start = time.perf_counter()
+    ask_guard(moves + words, tmp_path, AUTONOMOUS)
+    assert time.perf_counter() - start < 3
+
+
+def test_given_too_many_folder_changes_then_denied(tmp_path: Path) -> None:
+    command = "".join(f"cd sub{i}; echo $x\n" for i in range(60))
+    decision, reason = ask_guard(command, tmp_path, AUTONOMOUS)
+    assert decision == "deny"
+    assert "too often" in reason
 
 
 def test_given_a_question_then_it_says_what_is_unclear(tmp_path: Path) -> None:

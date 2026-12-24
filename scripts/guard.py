@@ -31,6 +31,7 @@ from .policy import (
     Level,
     enforce_style,
     knowledge,
+    locations,
     protected,
     ruled,
     setup_file,
@@ -42,6 +43,9 @@ from .project import project_ask
 UNREADABLE = Level("block", "FF could not read this call or its applied policy")
 PATH_SEPARATORS = r"[=<>@\s()`;&|]+"
 # Copying one output stream to another, as in 2>&1, names no file.
+MANY_FOLDERS = 32
+# Some clients let a call through when the hook takes too long.
+MANY_CHECKS = 20_000
 STREAM_COPY = r"\d*>&\d+(?=[\s;&|()<>]|$)"
 READ_TOOL = re.compile(r"(?:^|_)(?:read|view|list|search|grep|glob|find|ls)(?:_|$)")
 WRITE_TOOL = re.compile(r"write|edit|patch|delete|create|update|replace|move|remove")
@@ -95,10 +99,7 @@ class Scope:
         if reason:
             return Level("block", reason)
         target = expand(token, self.base, self.home)
-        if not self.vaults or not (
-            under(target.absolute(), self.vaults)
-            or under(target.resolve(), self.vaults)
-        ):
+        if not any(under(place, self.vaults) for place in locations(target)):
             return "allow"
         if operation == "shell":
             return strictest(
@@ -124,12 +125,14 @@ class Scope:
         """Where a command may run when FF cannot follow it: the start, home and each cd."""
         found = [self.base, self.home]
         for part in parts:
+            if len(found) > MANY_FOLDERS:
+                break
             for i, word in enumerate(part):
                 if word.partition(">")[0].lstrip("\\") not in DIRECTORY_WORDS:
                     continue
                 for target in part[i + 1 : i + 4]:
                     target = target.partition(">")[0]
-                    for base in found[:8]:
+                    for base in list(found):
                         place = Path(os.path.normpath(expand(target, base, self.home)))
                         if target and place not in found:
                             found.append(place)
@@ -143,6 +146,8 @@ class Scope:
         anywhere = possible_directories(command, self.base, env)
         plain = not quotes_may_mislead(command)
         moved = False
+        likely: list[Path] = []
+        seen: set[tuple[Path, str, str]] = set()
         for part, (cwd, tracked) in zip(parts, spots, strict=True):
             bases: list[Path] | None = [cwd]
             lost = False
@@ -150,7 +155,10 @@ class Scope:
                 bases = anywhere
             if bases is None:
                 lost = True
-                bases = self.likely_directories(parts)
+                likely = likely or self.likely_directories(parts)
+                if len(likely) > MANY_FOLDERS:
+                    return Level("block", "it changes folder too often to check")
+                bases = likely
                 levels.append(
                     Level("unclear", "FF cannot tell which folder this command runs in")
                 )
@@ -168,12 +176,14 @@ class Scope:
                 }
                 if lost and any(map(self.may_be_private, candidates)):
                     return Level("block", "it may touch a protected file or folder")
-                levels.extend(
-                    scope.access(piece, op)
-                    for scope in scopes
-                    for piece in candidates
-                    if piece
-                )
+                if lost and len(seen) > MANY_CHECKS:
+                    return Level("block", "it is too long to check, so split it up")
+                for scope in scopes:
+                    for piece in candidates:
+                        key = (scope.base, piece, op)
+                        if piece and key not in seen:
+                            seen.add(key)
+                            levels.append(scope.access(piece, op))
             idx = lead_index(part)
             moved |= idx < len(part) and part[idx] in {"cd", "pushd", "popd"}
         return strictest(levels)
