@@ -1,14 +1,17 @@
 ---
 name: ff-review
-description: Review code against behavior, simplicity and selected stack rules. Coordinate independent reviewers when required.
+description: Review a change for right behavior, honest tests and simplicity. Also reviews screens, and audits a whole module on request.
 ---
 
-Determine the base and review only the requested diff with enough surrounding code to trace behavior. Check intended outcomes and failures, API compatibility, migrations, privacy, permissions, test quality and generated outputs. Preserve user edits. Use ff-check results as evidence when present and verify them in the code. Require independent review for delivery. For high risk or substantial complexity, assign three independent readers a non-overlapping focus. Use Ponytail for simplicity when available, an independent behavior reviewer for correctness and a standards reviewer for personal and repository conventions. No reviewer edits or recursive delegation.
+Review only the requested diff, with enough code around it to follow the behavior. For a whole module use guides/audit.md. For a screen add guides/design.md.
 
-For simplicity check unnecessary layers, branches and dependencies. For behavior follow one valid and one failing request across boundaries. For standards load only applicable sections. Check short functions, guards, meaningful naming, pure transformations, explicit dependencies, types, test IDs, network fixtures and deterministic tests. Identify excessive cleanup and missed small improvements.
+1. **Behavior.** Follow one request that works and one that fails from start to end. Check the result against the ticket, the plan and the specification. Look at errors, old clients, migrations, permissions and personal data, and at the other repositories that depend on this.
+2. **Guesses.** List every behavior the change decides that nobody asked for: a default, a limit, a rounding, an empty case, an order. Each needs a source or a question to the user.
+3. **Tests.** Would each new test fail without the change? Then look at every test the change edited, deleted, skipped or loosened. Show the user the old and the new expectation and why it changed. Never accept one just because the suite is green.
+4. **Simplicity.** Layers, branches, options and dependencies nobody needs. Names, long functions, repeated code. Load the matching standards with `python3 -m scripts.standards`.
 
-Each finding needs location, concrete consequence and proposed fix. Deduplicate. Distinguish evidence from preference. If required reviewers are unavailable report the gap and stop delivery. In review-only mode return findings without edits. For authorized changes fix material findings, rerun affected checks and request re-review. Stop after two unresolved rounds and surface remaining risk.
+Each finding has a place, what goes wrong and the fix. Separate proof from taste. Drop duplicates.
 
-Use one diff range and give each required reviewer a distinct question. Supply the approved objective, relevant evidence and file pointers. Avoid copying the conversation and large outputs. Ask for concise findings with location, consequence and fix. Only reviewers affected by corrections need another pass. Preserve required reviewer counts even on a tight budget.
+**Who reviews.** A routine change needs one careful pass. Other code gets a reviewer with a fresh context when the client has one. Security, money, data integrity, migrations and supply chain get three, each with a different question from the list above. Reviewers read the same diff, edit nothing and start no reviewers of their own. If a required one is not available, say so and stop before delivery.
 
-Trace changed behavior to the relevant specification and downstream consumers. Flag stale examples, contradictions, missing tests and version ordering across repositories. Confirm private findings stayed private. Check each repository against its own base and delivery permissions.
+When asked only to review, return findings and change nothing. Otherwise fix what matters, rerun the affected checks and have only the affected part reviewed again. After two rounds stop and tell the user what is still open.

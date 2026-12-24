@@ -6,7 +6,7 @@ The [index](index.json) maps stable profile IDs to separate Markdown guides. Exi
 
 Run discovery with approval. Each entry in the private inventory has a modules map keyed by repository-relative directory. A manifest starts a module. FF groups filename signals and language extensions under the nearest module. The scanner never reads dependency or source bodies. A Gradle file alone cannot establish Spring Boot, and TSX alone cannot establish React.
 
-Use ff-discover to verify technologies under the approved inspection policy. Record confirmed IDs per module in its private findings. Keep their evidence and verification commands current. An existing inventory without modules needs a fresh discovery pass. Recheck after adding a repository, moving a package or changing a toolchain.
+Use [the repository guide](../guides/discover.md) to verify technologies under the approved inspection policy. Record confirmed IDs per module in its private findings. Keep their evidence and verification commands current. An existing inventory without modules needs a fresh discovery pass. Recheck after adding a repository, moving a package or changing a toolchain.
 
 ## During work
 

@@ -1,7 +1,4 @@
----
-name: ff-audit
-description: Prioritize architecture, security, testing, dependency and code quality improvements.
----
+# Auditing a module
 
 Agree on scope and focus. Inspect relevant instructions, public interfaces, change hotspots, usage and tests. Validate each concern against a concrete counterexample or measurable maintenance cost. Apply selected design and Ponytail review guidance once. Rank by impact, confidence, scope and effort. Give evidence locations and a verification strategy.
 

@@ -40,7 +40,7 @@ Results often raise the next question. Go back to step 2 with them. An empty or 
 
 Give the user two separate parts.
 
-**Reply to send**, ready to copy. Answer the question in the first sentence, in the reader's words, without file names, table names or SQL. Match the language of the original message. Follow `local/voice.md` under the FF root when it exists, then run the ff-writing pass without polishing the user's voice away.
+**Reply to send**, ready to copy. Answer the question in the first sentence, in the reader's words, without file names, table names or SQL. Match the language of the original message. Follow `local/voice.md` under the FF root when it exists, then apply guides/writing.md from the FF root without polishing the user's voice away.
 
 **For you**, not to be sent: what each claim rests on (file and line, or which query), how sure you are and why, and what could make the answer wrong. Add a small Mermaid diagram when the path has several branches or systems.
 

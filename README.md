@@ -40,7 +40,7 @@ python3 -m scripts.cli configure --apply
 | Python handles | Your agent guides you through |
 | --- | --- |
 | Finding repositories without reading source bodies | Learning how each codebase is structured and tested |
-| Previewing instructions, 21 optional FF skills and new hook files | Choosing among 27 integrations, resolving conflicts and verifying native permissions |
+| Previewing instructions, 8 optional FF skills and new hook files | Choosing among 27 integrations, resolving conflicts and verifying native permissions |
 | Backing up managed files and checking for drift | Verifying fresh sessions and recovering manual settings |
 
 The installer uses the Python standard library. Selecting a service doesn't connect an account. Test real restrictions in each client before using it for work.
@@ -66,7 +66,20 @@ The installer uses the Python standard library. Selecting a service doesn't conn
 | Continue a task | Recheck the latest private note against current sources |
 | Audit this module | Prioritize findings, then offer a PR or a specification with tasks |
 
-Use [ff-design](skills/ff-design/SKILL.md) for visual critique and [ff-writing](skills/ff-writing/SKILL.md) for prose. These are separate unslop passes. Ask [ff-improve](skills/ff-improve/SKILL.md) to turn repeated corrections into a proposed preference. Changes require approval. [ff-check](skills/ff-check/SKILL.md) runs pinned local tools on changed code before review. Use ff-help for levels and controls, ff-personalize for local extensions, ff-memory for current notes and ff-audit for focused reviews. No daemon, scheduled local scan or usage telemetry.
+There are eight skills. Everything else is a short page that loads only when a step needs it.
+
+| Skill | Use it for |
+| --- | --- |
+| [ff-answer](skills/ff-answer/SKILL.md) | A question from business or support about how the system behaves |
+| [ff-investigate](skills/ff-investigate/SKILL.md) | A bug, a slow page or a failed build |
+| [ff-plan](skills/ff-plan/SKILL.md) | A plan, with questions until nothing important is open |
+| [ff-check](skills/ff-check/SKILL.md) | Local tools on changed code |
+| [ff-review](skills/ff-review/SKILL.md) | Behavior, guesses, changed tests, simplicity |
+| [ff-pr](skills/ff-pr/SKILL.md) | Commit and PR text, then CI failures and comments |
+| [ff-notes](skills/ff-notes/SKILL.md) | Notes that let another session or tool continue |
+| [ff-setup](skills/ff-setup/SKILL.md) | FF itself: settings, integrations, updates, repairs |
+
+The [flow](core/workflow.md) shows how they fit together. No daemon, scheduled local scan or usage telemetry.
 
 ## Commands and private state
 
@@ -120,11 +133,11 @@ The generated session omits the machine-wide integration list. Run `python3 -m s
 
 GitHub repository creation, descriptions, topics, pull requests and pushes have separate controls. For a one-time Codex shell approval see [confirmation and repair](agents/hooks.md#confirmation-and-repair).
 
-Ask your agent to change any editable FF setting. For example, “Ask me before pushing instead of blocking pushes.” The agent shows the lasting effect and asks once, then applies and checks the approved update. A single policy prompt covers all files shown in that update. Unrelated changes and conflicts need separate review. Mandatory restrictions remain in force. See [Changing FF policy](core/workflow.md#changing-ff-policy).
+Ask your agent to change any editable FF setting. For example, “Ask me before pushing instead of blocking pushes.” The agent shows the lasting effect and asks once, then applies and checks the approved update. A single policy prompt covers all files shown in that update. Unrelated changes and conflicts need separate review. Mandatory restrictions remain in force. See [Changing FF policy](skills/ff-setup/SKILL.md#change-a-setting).
 
 The preview lists paths, operations and changes to the applied policy. On the first install, review every conflict and type `APPLY` once for all selected clients. Any other answer cancels the entire installation. Later policy changes still require individual review. Review the [hook formats](agents/hooks.md) and [security limits](security/README.md) before enabling hooks. Unrecognized hook settings require manual reconciliation. Use `python3 -m scripts.cli policy` privately to check active restrictions. Keep its output off public tickets and logs.
 
-Integrate preserves existing regular instruction text and refuses collisions with skills or links. Resolve conflicts first. Replace can replace selected symlinks without reading their targets. Backups preserve the link itself. Keep its original target. Changes to managed files outside FF stop automatic updates. Deselecting a client or skill proposes restoring its original files. Doctor checks file drift, availability and pending changes. Use ff-doctor for the broader guided checks.
+Integrate preserves existing regular instruction text and refuses collisions with skills or links. Resolve conflicts first. Replace can replace selected symlinks without reading their targets. Backups preserve the link itself. Keep its original target. Changes to managed files outside FF stop automatic updates. Deselecting a client or skill proposes restoring its original files. Doctor checks file drift, availability and pending changes. Use ff-setup for the broader guided checks.
 
 ## Work readiness
 
@@ -141,7 +154,7 @@ python3 -m scripts.cli doctor
 
 ## Updates and recovery
 
-Managed hooks run an approved snapshot outside the checkout. Other framework content, including guidance read directly from the checkout, can change on pull. Review incoming changes first. Use ff-update to review pinned sources and approvals. Weekly GitHub workflows propose revisions only when repository permissions permit automated PRs. Never enable extra permissions silently.
+Managed hooks run an approved snapshot outside the checkout. Other framework content, including guidance read directly from the checkout, can change on pull. Review incoming changes first. Use ff-setup to review pinned sources and approvals. Weekly GitHub workflows propose revisions only when repository permissions permit automated PRs. Never enable extra permissions silently.
 
 ```sh
 git pull --ff-only
@@ -199,6 +212,6 @@ For each primary checkout, name related projects, shared specs, the note destina
 }
 ```
 
-Here the store uses its own JS and TS lint. FF still loads the selected guides on demand. On behavior changes, update existing specifications in the same task and ask before creating a new specification. Keep decisions and progress in the private [Markdown notes](skills/ff-memory/SKILL.md).
+Here the store uses its own JS and TS lint. FF still loads the selected guides on demand. On behavior changes, update existing specifications in the same task and ask before creating a new specification. Keep decisions and progress in the private [Markdown notes](skills/ff-notes/SKILL.md).
 
-Use [task commands](core/workflow.md#task-commands) to register writers, recover interrupted sessions and verify squash merges. Follow [environment isolation](core/isolation.md) for parallel services. The registry coordinates participating writers. It cannot lock out other programs.
+Use [task commands](core/isolation.md#task-commands) to register writers, recover interrupted sessions and verify squash merges. Follow [environment isolation](core/isolation.md) for parallel services. The registry coordinates participating writers. It cannot lock out other programs.

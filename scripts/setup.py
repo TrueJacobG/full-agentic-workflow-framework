@@ -83,7 +83,7 @@ def permissions(repo: Path, key: str, preset: str, ask: Ask) -> dict[str, str]:
 
 def check_choices(repo: Path, data: dict[str, Any]) -> None:
     if data["packs"] and set(data["packs"]) - packs(repo).keys():
-        raise ValueError("Unknown pack. Register private tools through ff-personalize.")
+        raise ValueError("Unknown pack. Register private tools through ff-setup.")
     mandatory = set(data.get("mandatory_blocks", []))
     if mandatory:
         supported = {

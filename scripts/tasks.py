@@ -258,7 +258,7 @@ class NoVault(ValueError):
 
     def __init__(self) -> None:
         super().__init__(
-            "This project has no notes folder. Ask the user which one to use, then pass --vault or add it with ff-personalize."
+            "This project has no notes folder. Ask the user which one to use, then pass --vault or add it with ff-setup."
         )
 
 
