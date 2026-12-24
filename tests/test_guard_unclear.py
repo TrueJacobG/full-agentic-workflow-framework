@@ -1,12 +1,11 @@
 import json
 import subprocess
-import time
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from scripts.guard import evaluate
+from scripts.guard import Scope, evaluate
 
 EXAMPLE = Path(__file__).resolve().parent.parent / "profile.example.json"
 AUTONOMOUS = {"preset": "autonomous"}
@@ -180,14 +179,24 @@ def test_given_a_refusal_then_it_names_the_rule(
 
 
 @pytest.mark.parametrize("folders", [1, 3, 200])
-def test_given_a_long_unclear_command_then_it_is_judged_before_a_hook_times_out(
-    folders: int, tmp_path: Path
+def test_given_a_long_unclear_command_then_the_number_of_checks_is_limited(
+    folders: int, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    checks = 0
+    access = Scope.access
+
+    def counted(scope: Scope, token: str, operation: str) -> str:
+        nonlocal checks
+        checks += 1
+        return access(scope, token, operation)
+
+    monkeypatch.setattr(Scope, "access", counted)
     moves = "".join(f"cd sub{i}; echo $x\n" for i in range(folders))
-    words = "".join(f"echo src/{i}/a{i}.ts 'w {i}' --f{i}=v{i}\n" for i in range(1000))
-    start = time.perf_counter()
-    ask_guard(moves + words, tmp_path, AUTONOMOUS)
-    assert time.perf_counter() - start < 3
+    words = "".join(f"echo src/{i}/a{i}.ts 'w {i}' --f{i}=v{i}\n" for i in range(3000))
+    decision, reason = ask_guard(moves + words, tmp_path, AUTONOMOUS)
+    assert decision == "deny"
+    assert "split it up" in reason or "too often" in reason
+    assert checks < 11_000
 
 
 def test_given_too_many_folder_changes_then_denied(tmp_path: Path) -> None:

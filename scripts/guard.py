@@ -45,7 +45,7 @@ PATH_SEPARATORS = r"[=<>@\s()`;&|]+"
 # Copying one output stream to another, as in 2>&1, names no file.
 MANY_FOLDERS = 32
 # Some clients let a call through when the hook takes too long.
-MANY_CHECKS = 20_000
+MANY_CHECKS = 10_000
 STREAM_COPY = r"\d*>&\d+(?=[\s;&|()<>]|$)"
 READ_TOOL = re.compile(r"(?:^|_)(?:read|view|list|search|grep|glob|find|ls)(?:_|$)")
 WRITE_TOOL = re.compile(r"write|edit|patch|delete|create|update|replace|move|remove")
