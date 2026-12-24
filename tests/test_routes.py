@@ -6,6 +6,17 @@ import pytest
 
 from scripts.cli import render
 from scripts.install import RENAMED, SKILLS, apply, plan, restore
+from scripts.policy import AGENTS
+
+
+def test_given_each_client_then_it_gets_only_its_own_page(tmp_path: Path) -> None:
+    data = json.loads(Path("profile.example.json").read_text())
+    data["agents"] = list(AGENTS)
+    files = render(Path.cwd(), tmp_path, data)
+    pages = {a: Path(f"agents/clients/{a}.md").read_text() for a in AGENTS}
+    for agent, name in AGENTS.items():
+        text = files[tmp_path / name]
+        assert [a for a in AGENTS if pages[a] in text] == [agent]
 
 
 @pytest.mark.parametrize("name", sorted(SKILLS))

@@ -17,6 +17,10 @@ Confirm custom configuration roots with the user. If the CLI uses a different ro
 
 Check for a Codex global `AGENTS.override.md` that shadows the base file. For Antigravity, check for a stale private copy of a shared skill. In a session started above several repositories, read the selected repository's instructions and applicable nested rules as soon as the target becomes clear. Changing directories in a shell does not establish that the agent reloaded its instructions.
 
+## What each client is told
+
+Every client gets core/session.md. Each also gets its own short page from [agents/clients](clients/) with only what differs there: how it asks, what runs outside this machine and where the guard has gaps.
+
 ## Grant access to notes
 
 Prefer a dedicated notes folder with no private subtrees. A personal vault can contain sensitive attachments, executable customizations or links into protected folders. Give the CLI access only to the approved part. Do not mount an entire home directory to reach one vault.
@@ -51,7 +55,7 @@ Blocking attribution in the guard is a second layer. Stop the client from writin
 | --- | --- |
 | Claude Code | Set `attribution` in [`settings.json`](https://code.claude.com/docs/en/settings-reference). `false` turns off the commit trailer, the pull request text and the session link from v2.1.281. Older versions skip a file that holds `false`, so a shared file uses `{"attribution":{"commit":"","pr":"","sessionUrl":false}}`. A CLAUDE.md rule only adds guidance. |
 | Codex | The `Co-authored-by` trailer follows a workspace setting on the Codex backend. There is no local key. Check the account setting and a test commit. |
-| Copilot CLI | Not verified. Make a test commit in a disposable repository and read its trailers. |
+| Copilot CLI | Set `includeCoAuthoredBy` to `false` in `~/.copilot/settings.json`. Taken from its documentation and not tested here, so read the trailers of a test commit. |
 | Antigravity CLI | Not verified. Make a test commit in a disposable repository and read its trailers. |
 
 ## Connect tools once

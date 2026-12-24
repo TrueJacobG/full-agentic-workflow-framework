@@ -44,6 +44,7 @@ def test_manual_upgrade_and_reverse(tmp_path: Path) -> None:
     )
     (repo / "local").mkdir()
     (repo / "core").mkdir()
+    shutil.copytree("agents/clients", repo / "agents/clients")
     (repo / "core/session.md").write_text("rules")
     draft["preset"] = "autonomous"
     (repo / "local/profile.json").write_text(json.dumps(draft))

@@ -1,4 +1,5 @@
 import json
+import shutil
 from pathlib import Path
 
 import pytest
@@ -29,8 +30,8 @@ def test_native_profiles(tmp_path: Path) -> None:
     home.mkdir()
     (repo / "local").mkdir(parents=True)
     (repo / "core").mkdir()
+    shutil.copytree("agents/clients", repo / "agents/clients")
     (repo / "core/session.md").write_text("rules")
-    import shutil
 
     shutil.copy("hook.py", repo)
     shutil.copytree("scripts", repo / "scripts")
@@ -90,6 +91,7 @@ def test_real_checkout_verification(
         "| approved/project | sample | sample | Example |"
     )
     (repo / "core/session.md").write_text("instructions")
+    shutil.copytree("agents/clients", repo / "agents/clients")
     profile = json.loads(Path("profile.example.json").read_text())
     profile.update(agents=["codex"], skills=[], upstream=["sample"])
     (repo / "local/profile.json").write_text(json.dumps(profile))
@@ -121,7 +123,6 @@ def test_real_checkout_verification(
 
 
 def test_frozen_guard(tmp_path: Path) -> None:
-    import shutil
 
     from scripts.install import snapshot_data
 
@@ -130,6 +131,7 @@ def test_frozen_guard(tmp_path: Path) -> None:
     home.mkdir()
     (root / "local").mkdir(parents=True)
     (root / "core").mkdir()
+    shutil.copytree("agents/clients", root / "agents/clients")
     (root / "core/session.md").write_text("rules")
     shutil.copy("hook.py", root)
     shutil.copytree("scripts", root / "scripts")
@@ -222,7 +224,6 @@ def test_legacy_snapshot_requires_exact_original_contents(
 def test_upgrading_old_install_and_matching_rollback(
     tmp_path: Path, new_controls: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    import shutil
 
     from scripts.extensions import registrations
     from scripts.install import apply, digest, plan, snapshot_data
@@ -232,6 +233,7 @@ def test_upgrading_old_install_and_matching_rollback(
     home.mkdir()
     (root / "local").mkdir(parents=True)
     (root / "core").mkdir()
+    shutil.copytree("agents/clients", root / "agents/clients")
     (root / "core/session.md").write_text("rules")
     shutil.copy("hook.py", root)
     shutil.copytree("integrations", root / "integrations")
