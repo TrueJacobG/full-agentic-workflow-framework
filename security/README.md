@@ -16,6 +16,12 @@ The hook names credential locations instead of whole folders. Anywhere on disk a
 
 Edits to client instruction, hook and settings files, ~/.agents/AGENTS.md, configs and hooks, and .git/config are denied on every client, including writes through the shell, symlinks and patches, so change them yourself. A shell command counts as a read only when every part starts with a reader such as cat, grep, rg, head, jq or git log.
 
+A refusal or question names the rule behind it, but never repeats a protected path.
+
+Some commands are unclear: FF cannot tell which folder they run in, or has no rule for that git command. A personal autonomous preset allows them. Every other profile asks, and Codex denies because its hook cannot ask. FF still refuses an unclear command that names a credential, a setup file or a path into a private folder, and any commit or push whose branch it cannot tell. An unusual command can hide a path from the hook, so keep native client restrictions on secrets.
+
+A tool name that is only a word, as in `grep docker` or `which git`, does not count as running that tool. `git -c` is accepted only for settings that change printing, the protocol version or the commit author.
+
 The hook also denies changes to core.hooksPath and other config keys that run programs, HUSKY=0, GIT_DIR, GIT_WORK_TREE and GIT_CONFIG variables on commit or push, git options that run a program, combined short forms of the no-verify flag, unreadable patches, and lint directives written through the shell. Searching for them with grep or rg is allowed. Edit rules under permissions.ask in a project's .claude/settings.json ask on Claude, Copilot and Antigravity and deny on Codex.
 
 Before changing or removing an installation, check original backup integrity, conflicting hooks, new downloads, permissions, managed policy, external vault reach and provider identity. Keep a private ledger of manual configuration and the exact reverse action. Remove only FF registrations on uninstall before removing the checkout.
@@ -60,7 +66,7 @@ An edit that replaces part of a file may stop inside an open JSX element. The ch
 
 For [gh repo create](https://cli.github.com/manual/gh_repo_create), set `github.repo_create` separately. A missing setting blocks creation. The delegated GitHub preset asks by default. Specify the approved owner, name and visibility. FF also checks push permissions for `--push` or when no explicit visibility flag is present because interactive creation can publish local commits. Use github.description for description edits and github.topics for topic changes. Combined metadata edits require both permissions. Visibility, deletion and other repository settings remain blocked.
 
-`gh api` is blocked. The one exception is assigning a draft project card with the exact `updateProjectV2DraftIssue` mutation and `-f` values, when `github.project_assign` allows it. A missing setting blocks it.
+`gh api` may only read: one path, `GET`, no request body, under `github.view`. Every other form is blocked. The one exception is assigning a draft project card with the exact `updateProjectV2DraftIssue` mutation and `-f` values, when `github.project_assign` allows it. A missing setting blocks it.
 
 The extra permissions default to block, and a missing key counts as block. A custom delivery choice asks about each. A blocked `git` group or an employer block on any of them wins.
 

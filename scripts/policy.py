@@ -14,6 +14,11 @@ DELIVERY = (
     "github.merge",
 )
 OPT_IN = ("git.chain", "git.stage_all", "git.ai_attribution")
+RULE_HINTS = {
+    "git.chain": ", so run the commit or push as a command of its own",
+    "git.stage_all": ", so name the files to stage",
+    "git.ai_attribution": ", so leave the AI tool out of the text",
+}
 HOOKS = {
     "claude": ".claude/settings.json",
     "codex": ".codex/hooks.json",
@@ -86,6 +91,17 @@ SETUP_FILES = (
     ".gemini/config/skills.json",
 )
 GIT_CONFIG_FILES = {"config", "config.worktree"}
+
+
+class Level(str):
+    """A decision, plus the rule behind it so a refusal can name that rule."""
+
+    why: str
+
+    def __new__(cls, value: str, why: str = "") -> "Level":
+        level = super().__new__(cls, value)
+        level.why = why
+        return level
 
 
 def under(path: Path, roots: list[Path]) -> bool:
@@ -162,6 +178,12 @@ def decision(policy: dict[str, str], action: str) -> str:
     if group != "block" and action not in policy and name + ".unknown" in policy:
         return policy[name + ".unknown"]
     return "block" if group == "block" else policy.get(action, group)
+
+
+def ruled(policy: dict[str, str], action: str) -> Level:
+    level = decision(policy, action)
+    hint = RULE_HINTS.get(action, "")
+    return Level(level, f"the rule for {action} is {level}{hint}")
 
 
 def validate(data: dict[str, Any]) -> None:
