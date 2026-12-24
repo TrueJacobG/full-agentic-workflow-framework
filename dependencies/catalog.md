@@ -27,7 +27,6 @@ Resolve every row against the exact repository revision in [pins.json](pins.json
 | obra/superpowers | skills/dispatching-parallel-agents | dispatching-parallel-agents | Split independent investigations when delegated work is allowed. |
 | obra/superpowers | skills/using-git-worktrees | using-git-worktrees | Isolate a task when the selected strategy calls for it. |
 | obsidianmd/obsidian-skills | plugins/obsidian/skills/obsidian-markdown | obsidian-markdown | Maintain approved notes. |
-| obsidianmd/obsidian-skills | plugins/obsidian/skills/json-canvas | json-canvas | Draw local Canvas diagrams. |
 | obsidianmd/obsidian-skills | plugins/obsidian/skills/obsidian-cli | obsidian-cli | Work with an existing scoped Obsidian CLI. |
 | obsidianmd/obsidian-skills | plugins/obsidian/skills/obsidian-bases | obsidian-bases | Edit approved Bases views. |
 | cloudflare/skills | skills/cloudflare | cloudflare | Select Cloudflare services. |

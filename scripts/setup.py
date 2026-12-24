@@ -6,6 +6,7 @@ from typing import Any
 
 from .extensions import selected
 from .policy import AGENTS, DELIVERY, OPT_IN, PRESETS, decision, validate
+from .services import SERVICES
 from .standards import catalog
 
 HIGH_IMPACT = {
@@ -88,6 +89,7 @@ def check_choices(repo: Path, data: dict[str, Any]) -> None:
         supported = {
             *DELIVERY,
             *OPT_IN,
+            *SERVICES,
             "git",
             "github",
             "dependencies",
@@ -213,6 +215,22 @@ def approve(ask: Ask, section: str, choices: object) -> None:
 
 def names(value: str) -> list[str]:
     return [v.strip() for v in value.split(",") if v.strip()]
+
+
+def off_limits(data: dict[str, Any], ask: Ask) -> None:
+    """Services AI must not reach at all. At work they cannot be relaxed later."""
+    work = data["environment"] == "work"
+    default = ", ".join(SERVICES) if work else "none"
+    answer = (
+        ask(f"Services AI must never use [{', '.join(SERVICES)} or none, {default}] ")
+        or default
+    )
+    chosen = [] if answer == "none" else names(answer)
+    if set(chosen) - SERVICES.keys():
+        raise ValueError("Unknown service")
+    data["permissions"].update(dict.fromkeys(chosen, "block"))
+    if work:
+        data["mandatory_blocks"] = [*data.get("mandatory_blocks", []), *chosen]
 
 
 def markdown_access(data: dict[str, Any], ask: Ask) -> None:
@@ -403,6 +421,7 @@ def configure(repo: Path, ask: Ask) -> dict[str, Any]:
         approve(ask, key, rules)
         data["permissions"].update(rules)
     delivery(data, ask)
+    off_limits(data, ask)
     approve(ask, "delivery and mandatory controls", data["permissions"])
     data["hooks"] = names(
         ask("Register guard on clients with new hook files [comma list or empty] ")

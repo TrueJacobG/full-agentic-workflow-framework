@@ -40,7 +40,7 @@ python3 -m scripts.cli configure --apply
 | Python handles | Your agent guides you through |
 | --- | --- |
 | Finding repositories without reading source bodies | Learning how each codebase is structured and tested |
-| Previewing instructions, 21 optional FF skills and new hook files | Choosing among 28 integrations, resolving conflicts and verifying native permissions |
+| Previewing instructions, 21 optional FF skills and new hook files | Choosing among 27 integrations, resolving conflicts and verifying native permissions |
 | Backing up managed files and checking for drift | Verifying fresh sessions and recovering manual settings |
 
 The installer uses the Python standard library. Selecting a service doesn't connect an account. Test real restrictions in each client before using it for work.
@@ -52,7 +52,7 @@ The installer uses the Python standard library. Selecting a service doesn't conn
 | [Task workflow](core/workflow.md) | When to run a quick check, plan a feature or isolate work in a Git worktree |
 | [Engineering standards](standards/README.md) | Select task-specific guides by module, file and technology |
 | [Integration packs](integrations/catalog.md) | Setup, permissions, verification and removal for individual services |
-| [Upstream skills](dependencies/README.md) | Review [42 pinned skill choices](dependencies/catalog.md) and choose which to trust |
+| [Upstream skills](dependencies/README.md) | Review [41 pinned skill choices](dependencies/catalog.md) and choose which to trust |
 | [Private profile](profile.example.json) | Start with a machine-specific set of choices |
 
 ## Everyday use

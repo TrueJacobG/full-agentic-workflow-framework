@@ -40,6 +40,7 @@ from .policy import (
     validate,
 )
 from .project import project_ask
+from .services import command_rule, tool_rule
 from .sweeps import (
     APP_REASON,
     REASON,
@@ -350,6 +351,8 @@ def inspect_event(
     )
     if level == "block":
         return level
+    if (service := tool_rule(policy, tool, args)) == "block":
+        return service
     bound = re.fullmatch(r"mcp__ff-([a-z0-9-]+)__(.+)", tool)
     if bound:
         pack, operation = bound.groups()
@@ -360,7 +363,7 @@ def inspect_event(
         ):
             return Level("block", f"no rule allows {key}")
         provider = ruled(policy, key)
-        if pack in {"obsidian", "canvas", "excalidraw"} and profile["vaults"]:
+        if pack == "obsidian" and profile["vaults"]:
             provider = strictest(
                 [
                     provider,
@@ -425,6 +428,9 @@ def inspect_event(
         if writes and project_ask(target):
             level = Level("ask", "this project asks before this file is edited")
     if not command.startswith(PATCH_HEADER):
+        service = command_rule(policy, command, tokenize(joined(command)))
+        if service == "block":
+            return service
         shell = shell_rule(
             command, scope.base, policy, os.environ if env is None else env
         )
