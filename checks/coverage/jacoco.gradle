@@ -1,0 +1,10 @@
+// Measures test coverage without changing the project.
+// ./gradlew --init-script FF/checks/coverage/jacoco.gradle test jacocoTestReport
+allprojects {
+    pluginManager.withPlugin('java') {
+        pluginManager.apply('jacoco')
+        tasks.withType(JacocoReport).configureEach {
+            reports.xml.required = true
+        }
+    }
+}
