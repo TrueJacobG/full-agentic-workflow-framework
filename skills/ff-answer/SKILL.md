@@ -48,4 +48,4 @@ Never send the reply yourself.
 
 ## The user's voice
 
-If `local/voice.md` is missing, write a plain, short reply and offer once to set it up. Ask for five to ten real messages the user wrote, with names and customer details removed. Write a short guide from them: capital letters, punctuation, length, greetings, how they say "I don't know", words they use and words they never use. Show it, and save it only after the user agrees. Keep the rules and a few short harmless phrases, never the original messages. When the user edits a draft before sending it, offer to update the guide.
+Setup asks how the user writes and saves it in `local/voice.md`. If that file is missing, write a plain, short reply and ask once: "How do you write messages?" A sentence or two is enough. Do not ask for old messages. Show the guide and save it only after the user agrees. When the user edits a draft before sending it, offer to update the guide.

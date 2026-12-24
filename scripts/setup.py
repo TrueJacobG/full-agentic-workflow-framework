@@ -259,6 +259,14 @@ def routing(data: dict[str, Any], ask: Ask) -> None:
         mapping[str(path)] = entry
 
 
+def voice(ask: Ask) -> str:
+    """A guide for replies written in the user's name, or nothing when skipped."""
+    style = ask(
+        "How do you write messages? For example: casual, short sentences, no emojis [empty to skip] "
+    ).strip()
+    return f"# How I write\n\n{style}\n" if style else ""
+
+
 def set_preset(data: dict[str, Any], name: str) -> None:
     """Materialize defaults once. Runtime decisions always use the reviewed rules."""
     if name not in PRESETS:
