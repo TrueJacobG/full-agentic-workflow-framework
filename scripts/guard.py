@@ -15,6 +15,7 @@ from .commands import (
     DIRECTORY_WORDS,
     joined,
     lead_index,
+    lexed,
     placements,
     possible_directories,
     quotes_may_mislead,
@@ -39,6 +40,19 @@ from .policy import (
     validate,
 )
 from .project import project_ask
+from .sweeps import (
+    APP_REASON,
+    REASON,
+    SEARCH_TOOL,
+    filter_words,
+    leaves_out,
+    named_paths,
+    names_something,
+    program,
+    reaches,
+    search_tool_refused,
+    takes_folders,
+)
 
 UNREADABLE = Level("block", "FF could not read this call or its applied policy")
 PATH_SEPARATORS = r"[=<>@\s()`;&|]+"
@@ -138,6 +152,42 @@ class Scope:
                             found.append(place)
         return found
 
+    def private_in_vault(self) -> bool:
+        return any(under(root, self.resolved_vaults()) for root in self.private)
+
+    def resolved_vaults(self) -> list[Path]:
+        return [place for vault in self.vaults for place in locations(vault)]
+
+    def sweeps_private(
+        self, part: list[str], bases: list[Path], words: set[str], piped: bool
+    ) -> str:
+        """Refuse a read of a whole folder, or a wildcard, that takes in a private one."""
+        name, args = program(part)
+        if name == "obsidian" and self.private_in_vault():
+            return APP_REASON
+        whole = takes_folders(name, args, words)
+        paths = named_paths(args)
+        named = any(
+            names_something(word, expand(word, base, self.home))
+            for word in paths
+            for base in bases
+        )
+        for base in bases:
+            targets = [expand(word, base, self.home) for word in paths]
+            for target in targets:
+                if under(target, self.private):
+                    continue  # access() refuses it with its own reason
+                found = reaches(target, self.private, whole)
+                literal = not set("*?[{").intersection(str(target))
+                if found and not (literal and leaves_out(name, args, found)):
+                    return REASON
+            # Without a path these read the current folder, or what is piped in.
+            if whole and not piped and not named:
+                found = reaches(base, self.private, True)
+                if found and not leaves_out(name, args, found):
+                    return REASON
+        return "allow"
+
     def shell_access(self, command: str, env: Mapping[str, str]) -> str:
         levels: list[str] = []
         text = re.sub(STREAM_COPY, " ", joined(command))
@@ -148,7 +198,14 @@ class Scope:
         moved = False
         likely: list[Path] = []
         seen: set[tuple[Path, str, str]] = set()
-        for part, (cwd, tracked) in zip(parts, spots, strict=True):
+        words = {word for part in parts for word in part}
+        pairs = lexed(text) or []
+        after_pipe = [
+            bool(i) and pairs[i - 1][1] in {"|", "|&"}
+            for i, (part, _) in enumerate(pairs)
+            if part
+        ] or [False] * len(parts)
+        for part, (cwd, tracked), piped in zip(parts, spots, after_pipe, strict=True):
             bases: list[Path] | None = [cwd]
             lost = False
             if moved and not tracked:
@@ -162,13 +219,20 @@ class Scope:
                 levels.append(
                     Level("unclear", "FF cannot tell which folder this command runs in")
                 )
+            if self.private:
+                # Home is only a guess here, and every private folder may lie in it.
+                near = [b for b in bases if not lost or b != self.home] or bases
+                if sweep := self.sweeps_private(part, near, words, piped):
+                    levels.append(sweep)
             scopes = [replace(self, base=base) for base in bases]
             op = (
                 "read"
                 if part[0] in {"cd", "pushd"} or reads_only(shlex.join(part))
                 else "shell"
             )
-            for word in words_naming_files(part, cwd) if plain else part:
+            skipped = filter_words(part) if plain else set()
+            named = words_naming_files(part, cwd) if plain else part
+            for word in (w for i, w in enumerate(named) if i not in skipped):
                 candidates = {
                     word,
                     *re.split(PATH_SEPARATORS, word),
@@ -320,6 +384,12 @@ def inspect_event(
         [Path(p).expanduser() for p in profile["vaults"]],
         policy,
     )
+    if bound and bound[1] == "obsidian" and scope.private_in_vault():
+        return APP_REASON
+    if scope.private and SEARCH_TOOL.search(tool):
+        targets = [expand(v, scope.base, scope.home) for v in file_paths(args)]
+        if search_tool_refused(args, targets or [scope.base], scope.private):
+            return REASON
     command = " ".join(
         v
         for k, v in args.items()
