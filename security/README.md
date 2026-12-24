@@ -60,6 +60,8 @@ An edit that replaces part of a file may stop inside an open JSX element. The ch
 
 For [gh repo create](https://cli.github.com/manual/gh_repo_create), set `github.repo_create` separately. A missing setting blocks creation. The delegated GitHub preset asks by default. Specify the approved owner, name and visibility. FF also checks push permissions for `--push` or when no explicit visibility flag is present because interactive creation can publish local commits. Use github.description for description edits and github.topics for topic changes. Combined metadata edits require both permissions. Visibility, deletion and other repository settings remain blocked.
 
+`gh api` is blocked. The one exception is assigning a draft project card with the exact `updateProjectV2DraftIssue` mutation and `-f` values, when `github.project_assign` allows it. A missing setting blocks it.
+
 The extra permissions default to block, and a missing key counts as block. A custom delivery choice asks about each. A blocked `git` group or an employer block on any of them wins.
 
 A chained commit or push runs only when `git.chain` is not block and the guard can resolve, before anything runs, which directory and branch each command will use. Every other commit and push rule still applies to each command in the chain.

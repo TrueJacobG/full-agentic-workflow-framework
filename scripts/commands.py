@@ -740,6 +740,26 @@ def metadata_rule(args: list[str], policy: dict[str, str]) -> str:
     return strictest(levels) if levels else "block"
 
 
+ASSIGN_DRAFT_QUERY = (
+    "query=mutation($draft: ID!, $users: [ID!]) { updateProjectV2DraftIssue("
+    "input: {draftIssueId: $draft, assigneeIds: $users}) { draftIssue { id } } }"
+)
+
+
+def assigns_draft_card(args: list[str]) -> bool:
+    """Only this one mutation, with raw values: -f never reads a file."""
+    flags, values = args[::2], args[1::2]
+    return (
+        len(flags) == len(values)
+        and set(flags) == {"-f"}
+        and values[0] == ASSIGN_DRAFT_QUERY
+        and all(
+            re.fullmatch(r"draft=DI_[\w-]+|users\[\]=[\w=-]+", value)
+            for value in values[1:]
+        )
+    )
+
+
 def action(tokens: list[str], shell: Shell) -> str:
     policy = shell.policy
     # FF's own read of a pack. A pack can share its name with a command.
@@ -864,6 +884,9 @@ def action(tokens: list[str], shell: Shell) -> str:
                 return configured(policy, "github.view", "block")
             if args[:2] == ["repo", "edit"]:
                 return metadata_rule(args[2:], policy)
+            if args[:2] == ["repo", "fork"]:
+                # A fork is a new public repository. --remote also rewrites remotes.
+                return configured(policy, "github.repo_fork", "ask")
             if args[:2] == ["repo", "create"]:
                 create = opt_in(policy, "github.repo_create")
                 # Interactive creation can also offer to push local commits.
@@ -878,6 +901,8 @@ def action(tokens: list[str], shell: Shell) -> str:
                 ):
                     return strictest([create, decision(policy, "github.push")])
                 return create
+            if args[:2] == ["api", "graphql"] and assigns_draft_card(args[2:]):
+                return opt_in(policy, "github.project_assign")
             if args[0] in {"release", "secret", "issue", "repo", "api"} and (
                 len(args) < 2 or args[1] not in {"list", "view", "status"}
             ):

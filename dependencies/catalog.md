@@ -45,6 +45,7 @@ Resolve every row against the exact repository revision in [pins.json](pins.json
 | expo/skills | plugins/expo/skills/eas-simulator | eas-simulator | Verify changes on an approved simulator. |
 | expo/skills | plugins/expo/skills/eas-update | eas-update | Prepare an update within the delivery policy. |
 | upstash/context7 | skills/context7-mcp | context7-mcp | Query public documentation via an approved Context7 connection. |
+| heydamir/unslop | skills/unslop | unslop | Redesign AI-looking UI in passes. Web rules; adapt them for native apps. |
 
 ## Selection constraints
 
@@ -54,3 +55,4 @@ Resolve every row against the exact repository revision in [pins.json](pins.json
 - [Obsidian](https://github.com/obsidianmd/obsidian-skills), [Cloudflare](https://github.com/cloudflare/skills), [Expo](https://github.com/expo/skills) and [Context7](https://github.com/upstash/context7) require the corresponding [pack permissions](../integrations/catalog.md). A skill never authorizes deploying, publishing or reading a protected vault subtree.
 - [Modern Web Guidance](https://github.com/GoogleChrome/modern-web-guidance/tree/f86bda736bdb4cf7391e097b74adb0c2c8b700d0) ships `skills/modern-web-guidance` with name `modern-web-guidance`. Its instructions request an unpinned CLI at runtime. Keep it outside the selectable table until a reviewed revision uses a pinned executable.
 - The inspected skill trees had no symbolic links. Check again at every revision. Cloudflare and Modern Web Guidance use Apache-2.0 at the repository root. The other six use MIT. Retain the upstream notices and review any additional terms inside selected folders. None of these reviews covers future revisions.
+- [unslop](https://github.com/heydamir/unslop) is CC BY 4.0, so keep the credit to Damir Sokolovsky. It can propose paid image generation, connecting an image MCP server and installing Playwright or ffmpeg. None of these is approved by selecting the skill. Its scripts run headless Chromium and ffmpeg locally.
