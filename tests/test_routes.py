@@ -4,6 +4,7 @@ from pathlib import Path
 import pytest
 
 from scripts.cli import render
+from scripts.install import SKILLS
 
 
 @pytest.mark.parametrize(
@@ -13,6 +14,7 @@ from scripts.cli import render
         "improve",
         "design",
         "investigate",
+        "answer",
         "plan",
         "check",
         "review",
@@ -39,6 +41,12 @@ def test_legacy_profile_can_opt_out(tmp_path: Path) -> None:
     data["skills"] = ["ff-help"]
     result = render(Path.cwd(), tmp_path, data)
     assert "ff-design" not in result[tmp_path / ".codex/AGENTS.md"]
+
+
+def test_every_skill_in_the_repository_can_be_selected() -> None:
+    example = json.loads(Path("profile.example.json").read_text())["skills"]
+    folders = {path.parent.name for path in Path("skills").glob("*/SKILL.md")}
+    assert folders == SKILLS == set(example)
 
 
 def test_installed_guidance_covers_cross_repository_work(tmp_path: Path) -> None:

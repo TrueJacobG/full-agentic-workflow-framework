@@ -27,6 +27,7 @@ SKILLS = {
         "writing",
         "design",
         "investigate",
+        "answer",
         "plan",
         "check",
         "review",
