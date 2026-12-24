@@ -40,7 +40,7 @@ python3 -m scripts.cli configure --apply
 | Python handles | Your agent guides you through |
 | --- | --- |
 | Finding repositories without reading source bodies | Learning how each codebase is structured and tested |
-| Previewing instructions, 20 optional FF skills and new hook files | Choosing among 28 integrations, resolving conflicts and verifying native permissions |
+| Previewing instructions, 21 optional FF skills and new hook files | Choosing among 28 integrations, resolving conflicts and verifying native permissions |
 | Backing up managed files and checking for drift | Verifying fresh sessions and recovering manual settings |
 
 The installer uses the Python standard library. Selecting a service doesn't connect an account. Test real restrictions in each client before using it for work.
@@ -60,6 +60,7 @@ The installer uses the Python standard library. Selecting a service doesn't conn
 | Ask for | Expected behavior |
 | --- | --- |
 | Update translations | Run the established procedure and check the diff |
+| Answer a question from business | Read the code, ask you for missing data with safe SELECTs, then draft a reply in your voice |
 | Investigate a ticket | Gather linked evidence first and ask about unresolved decisions |
 | Build a feature | Agree on scope and tests, improve touched code, verify and respect delivery limits |
 | Continue a task | Recheck the latest private note against current sources |

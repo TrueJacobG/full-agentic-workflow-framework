@@ -25,6 +25,12 @@ Use `python3 -m scripts.cli policy --repo /absolute/primary` for explicitly mapp
 
 For intermittent symptoms separate evidence from possible causes. If the symptom disappears, report what remains unknown and agree on the next observation before making a speculative change. When an approach has failed twice, stop repeating it. Reconsider the assumption, change approach and continue safe independent work. Ask one specific question only when the answer is necessary. Stop earlier for a missing decision, protected operation or safety risk.
 
+## Asking instead of guessing
+
+Intake, planning and investigation share one loop. Collect what the code, linked sources and notes already answer. List what is still open. Ask the user about it, up to four questions at a time, each with a recommendation and what it changes. Use the answers, look again and repeat until nothing that affects the outcome is open or the user says to decide for them. Then list the decisions you made for them.
+
+Never fill a gap with a guess, a test or a fixture. When behavior depends on production rows, ask for them with a SELECT that returns no personal data, as described in [ff-answer](../skills/ff-answer/SKILL.md). Choices that change nothing for the user need no question.
+
 ## Changing FF policy
 
 When the user asks to adjust FF or an editable rule prevents their requested work, check the applied policy and the controlling rule, including group restrictions. Use ff-personalize when selected. This procedure also works without optional skills. When the client can prompt for an `ask` decision, request action approval only unless the user wants a lasting change. Distinguish a real tool denial from a predicted restriction. Identify the rule and check for stale hooks with doctor. Use a direct, authorized command for an ordinary test when a wrapper is unsupported. For a personal Codex preset, a user can confirm an exact Bash command once with `python3 -m scripts.cli confirm --repo /absolute/working-directory` in a trusted terminal. Never enter that confirmation for the user. Retry the identical command once. Keep all other routes subject to their own controls. Offer a lasting change only when appropriate. Continue troubleshooting instead of telling the user to perform the blocked work. Never offer to bypass mandatory controls, employer rules, protected paths, explicit user limits or native client restrictions.
@@ -40,7 +46,7 @@ XS covers an established routine. Run its procedure and verify. S is a small iso
 
 Challenge a proposed solution when it adds measurable cost, risks compatibility or misses the user's goal. Explain the evidence and recommend a simpler approach. Respect the informed decision. Revisit only when new information changes the trade-off.
 
-For real planning use the selected upstream grilling skill or run the same interview directly. Resolve facts from available evidence first. Ask up to four independent questions per round with a recommendation for each. Stop when decisions are clear. Split into small, independently verifiable pieces with blockers and acceptance checks. Agree on public test boundaries, what each misses, compatibility, scope, delivery permissions and rollback. For planning-only requests stop after the plan. For authorized implementation proceed unless there is a material unresolved decision. Avoid repeating interviews or publishing tickets automatically.
+For real planning use the selected upstream grilling skill or run the same interview directly. Follow [Asking instead of guessing](#asking-instead-of-guessing) until no question is open. Split into small, independently verifiable pieces with blockers and acceptance checks. Agree on public test boundaries, what each misses, compatibility, scope, delivery permissions and rollback. For planning-only requests stop after the plan. For authorized implementation proceed unless there is a material unresolved decision. Avoid repeating interviews or publishing tickets automatically.
 
 ## Cross-repository work
 
@@ -92,7 +98,7 @@ Refresh the current private note at decisions and milestones, before compaction 
 
 ## Routing
 
-Use only selected skills. Run ff-improve only on explicit request to evaluate repeated corrections. For a bug run ff-investigate before ff-plan. For research use ff-research. For a meaningful change use ff-plan, implement against agreed boundaries, run ff-check and then ff-review. For UI work run ff-web before choosing platform features and ff-design before and after implementation. Run ff-writing on prose, commits, PRs and documentation. Use ff-pr for delivery, ff-release-notes for release copy and ff-handoff for cross-session work. Keep equivalent third-party skills subordinate to the same approval boundaries. If an explicitly requested skill is absent, consult the approved private index or pinned catalog and report missing capabilities. Never install an alternative silently.
+Use only selected skills. Run ff-improve only on explicit request to evaluate repeated corrections. For a question about how the system behaves use ff-answer. For a bug run ff-investigate before ff-plan. For research use ff-research. For a meaningful change use ff-plan, implement against agreed boundaries, run ff-check and then ff-review. For UI work run ff-web before choosing platform features and ff-design before and after implementation. Run ff-writing on prose, commits, PRs and documentation. Use ff-pr for delivery, ff-release-notes for release copy and ff-handoff for cross-session work. Keep equivalent third-party skills subordinate to the same approval boundaries. If an explicitly requested skill is absent, consult the approved private index or pinned catalog and report missing capabilities. Never install an alternative silently.
 
 ## Task commands
 

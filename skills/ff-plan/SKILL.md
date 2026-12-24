@@ -3,7 +3,7 @@ name: ff-plan
 description: Plan meaningful engineering work, grill open questions, decompose spikes and obtain approval of test boundaries.
 ---
 
-Read the applicable task and workflow sections. Resolve authorized ticket links and repository evidence first. Use size to scale the plan. Only legacy profiles require a size prompt. Use an approved grilling skill once if installed. Otherwise ask the smallest set of unresolved independent questions, up to four at a time. Recommend a choice with the practical cost. Don't ask about formatting. Record only current decisions in the authorized task note.
+Read the applicable task and workflow sections. Resolve authorized ticket links and repository evidence first. Use size to scale the plan. Only legacy profiles require a size prompt. Use an approved grilling skill once if installed. Otherwise ask the unresolved questions that affect the outcome, up to four at a time. Recommend a choice with the practical cost. Check the answers against the code and ask again until nothing that affects the outcome is open or the user says to decide for them. List what you decided for them in the plan. Don't ask about formatting. Record only current decisions in the authorized task note.
 
 For S agree on the change and one observable check. For larger tasks outline scope, affected modules and contracts, compatibility, security impact, migration, acceptance examples, delivery boundary and reversal. Identify what each test exercises and misses. For an uncertain spike time-box the investigation and finish with proceed, clarify or stop. Split delivery into verifiable vertical tasks with dependencies. Keep a single PR per repository unless explicitly changed.
 
