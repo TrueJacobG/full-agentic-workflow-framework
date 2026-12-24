@@ -428,3 +428,53 @@ def test_codex_repository_creation_requires_explicit_delegation() -> None:
     )
     policy["github.repo_create"] = "allow"
     assert evaluate("codex", event, profile) == {}
+
+
+@pytest.mark.parametrize(
+    ("permissions", "expected"),
+    [
+        ({}, "ask"),
+        ({"github.repo_fork": "allow"}, "allow"),
+        ({"github.repo_fork": "block"}, "block"),
+        ({"github": "block"}, "block"),
+    ],
+)
+def test_repository_forking(permissions: dict[str, str], expected: str) -> None:
+    from scripts.commands import shell_rule
+
+    command = "gh repo fork owner/demo --clone=false"
+    assert shell_rule(command, Path.cwd(), permissions, {}) == expected
+
+
+ASSIGN_DRAFT = (
+    "gh api graphql -f 'query=mutation($draft: ID!, $users: [ID!]) {"
+    " updateProjectV2DraftIssue(input: {draftIssueId: $draft, assigneeIds: $users})"
+    " { draftIssue { id } } }' -f draft=DI_abc-1_ -f 'users[]=U_abc='"
+)
+ALLOW_ASSIGN = {"github.project_assign": "allow"}
+
+
+@pytest.mark.parametrize(
+    ("command", "permissions", "expected"),
+    [
+        (ASSIGN_DRAFT, ALLOW_ASSIGN, "allow"),
+        (ASSIGN_DRAFT, {}, "block"),
+        (ASSIGN_DRAFT, {**ALLOW_ASSIGN, "github": "block"}, "block"),
+        (ASSIGN_DRAFT + " -f 'query=mutation { x }'", ALLOW_ASSIGN, "block"),
+        (ASSIGN_DRAFT + " -F draft=@secrets", ALLOW_ASSIGN, "block"),
+        (ASSIGN_DRAFT + " --hostname example.com", ALLOW_ASSIGN, "block"),
+        (
+            ASSIGN_DRAFT.replace("updateProjectV2DraftIssue", "deleteRef"),
+            ALLOW_ASSIGN,
+            "block",
+        ),
+        ("gh api graphql", ALLOW_ASSIGN, "block"),
+        ("gh api repos/o/r -X DELETE", ALLOW_ASSIGN, "block"),
+    ],
+)
+def test_draft_card_assignment(
+    command: str, permissions: dict[str, str], expected: str
+) -> None:
+    from scripts.commands import shell_rule
+
+    assert shell_rule(command, Path.cwd(), permissions, {}) == expected

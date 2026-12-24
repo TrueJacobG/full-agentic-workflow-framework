@@ -280,6 +280,7 @@ def set_preset(data: dict[str, Any], name: str) -> None:
         "github.repo_create": routine,
         "github.description": routine,
         "github.topics": routine,
+        "github.project_assign": routine,
         "docker.start": routine,
         "docker.stop": routine,
         "docker.logs": routine,

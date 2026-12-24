@@ -9,7 +9,7 @@ from scripts.extensions import catalog, registrations, selected
 
 def test_pinned_catalog() -> None:
     rows = catalog(Path.cwd())
-    assert len(rows) == 41
+    assert len(rows) == 42
     assert rows["grilling"][0] == "mattpocock/skills"
     assert rows["grilling"][1] == "skills/productivity/grilling"
     assert len(rows["grilling"][2]) == 40
