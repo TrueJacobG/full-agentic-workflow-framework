@@ -6,7 +6,9 @@ import pytest
 
 from scripts.cli import render
 from scripts.commands import shell_rule
-from scripts.policy import validate
+from scripts.manual import check_rollback
+from scripts.policy import OFF_LIMITS, validate
+from scripts.services import SERVICES
 from scripts.setup import configure, set_preset
 
 
@@ -20,8 +22,7 @@ def profile() -> dict[str, Any]:
     ("name", "add", "push", "merge"),
     [
         ("autonomous", "allow", "allow", "allow"),
-        ("balanced", "allow", "allow", "ask"),
-        ("restricted", "ask", "ask", "ask"),
+        ("work", "ask", "block", "block"),
     ],
 )
 def test_preset(name: str, add: str, push: str, merge: str, tmp_path: Path) -> None:
@@ -51,6 +52,44 @@ def test_preset(name: str, add: str, push: str, merge: str, tmp_path: Path) -> N
     assert p["stripe.refund"] == "block"
     body = render(Path.cwd(), tmp_path, data)[tmp_path / ".codex/AGENTS.md"]
     assert name in body and "stripe" not in body
+
+
+@pytest.mark.parametrize("name", ["balanced", "restricted"])
+def test_given_a_retired_preset_then_it_still_loads_but_cannot_be_chosen(
+    name: str,
+) -> None:
+    data = profile()
+    data["preset"] = name
+    validate(data)
+    with pytest.raises(ValueError):
+        set_preset(data, name)
+
+
+def test_given_the_work_preset_then_every_delivery_step_is_left_to_the_user() -> None:
+    data = profile()
+    set_preset(data, "autonomous")
+    set_preset(data, "work")
+    for command in ("git add a.txt", "git commit -m x", "git push origin x"):
+        assert shell_rule(command, Path.cwd(), data["permissions"], {}) == "block"
+    for command in ("gh pr create --head x", "gh pr merge 8"):
+        assert shell_rule(command, Path.cwd(), data["permissions"], {}) == "block"
+    assert shell_rule("gh pr view 8", Path.cwd(), data["permissions"], {}) == "allow"
+
+
+def test_given_an_older_guard_then_rollback_must_support_the_current_policy() -> None:
+    old = 'GUARD_SCHEMA = 4\nPRESETS = ("autonomous", "balanced", "restricted")\n'
+    data = profile()
+    data["preset"] = "autonomous"
+    check_rollback(data, old)
+    data["preset"] = "work"
+    with pytest.raises(ValueError, match="cannot read"):
+        check_rollback(data, old)
+    data["preset"] = "autonomous"
+    data["mandatory_blocks"] = ["slack"]
+    with pytest.raises(ValueError, match="cannot read"):
+        check_rollback(data, old)
+    assert set(SERVICES) == set(OFF_LIMITS)
+    check_rollback(data, Path("scripts/policy.py").read_text())
 
 
 def test_keep_blocks() -> None:
@@ -137,7 +176,8 @@ def test_codex_confirmation_is_exact_and_consumed(tmp_path: Path) -> None:
     from scripts.guard import authorize_once, guarded_event
 
     data = profile()
-    set_preset(data, "balanced")
+    set_preset(data, "autonomous")
+    data["permissions"]["github.merge"] = "ask"
     cmd = "gh pr merge 8"
     event = {"tool_name": "Bash", "cwd": str(tmp_path), "tool_input": {"command": cmd}}
     assert guarded_event("codex", event, data, tmp_path)
@@ -218,7 +258,7 @@ def test_preset_switch_only_changes_clean_draft(tmp_path: Path) -> None:
     assert json.loads(path.read_text())["preset"] == "autonomous"
     assert approved(home) == data
     with pytest.raises(ValueError, match="pending"):
-        preset_draft(repo, home, "balanced", True, lambda q: "APPLY")
+        preset_draft(repo, home, "work", True, lambda q: "APPLY")
 
 
 def test_expired_confirmation_and_changed_policy(
@@ -227,7 +267,8 @@ def test_expired_confirmation_and_changed_policy(
     from scripts.guard import authorize_once, guarded_event
 
     data = profile()
-    set_preset(data, "balanced")
+    set_preset(data, "autonomous")
+    data["permissions"]["github.merge"] = "ask"
     cmd = "gh pr merge 8"
     event = {"tool_name": "Bash", "cwd": str(tmp_path), "tool_input": {"command": cmd}}
     monkeypatch.setattr("scripts.guard.time.time", lambda: 1.0)

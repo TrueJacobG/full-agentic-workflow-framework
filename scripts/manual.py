@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from .install import read, store, write
-from .policy import GUARD_SCHEMA, HOOKS, OPT_IN
+from .policy import GUARD_SCHEMA, HOOKS, OFF_LIMITS, OPT_IN
 from .runtime import freeze, revision, verified
 
 
@@ -75,6 +75,13 @@ def inspect_manual(home: Path, data: dict[str, Any]) -> dict[str, str]:
 
 
 def check_rollback(data: dict[str, Any], previous_text: str) -> None:
+    required = set(OFF_LIMITS).intersection(data.get("mandatory_blocks", []))
+    if "preset" in data and "PRESETS" in previous_text:
+        required.add(data["preset"])
+    if any(f'"{key}"' not in previous_text for key in required):
+        raise ValueError(
+            "Previous guard cannot read or enforce the current policy. Keep the active guard."
+        )
     if f"GUARD_SCHEMA = {GUARD_SCHEMA}" in previous_text.splitlines():
         return
     mandatory = set(OPT_IN).intersection(data.get("mandatory_blocks", []))

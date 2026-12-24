@@ -69,7 +69,7 @@ def test_session(tmp_path: Path) -> None:
         "",
         "obsidian",
         "APPLY",
-        "balanced",
+        "autonomous",
         "APPLY",
         "delegate",
         "",

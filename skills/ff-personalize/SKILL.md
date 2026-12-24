@@ -3,7 +3,7 @@ name: ff-personalize
 description: Change editable FF policy, permissions, a private integration, rule, standard, vault or workflow preference.
 ---
 
-To switch presets, preview python3 -m scripts.cli preset --name autonomous, balanced or restricted. Review the exact delta, save the approved draft with --apply and follow the update procedure. Keep mandatory blocks and individual restrictions in force.
+To switch presets, preview python3 -m scripts.cli preset --name autonomous or work. Review the exact delta, save the approved draft with --apply and follow the update procedure. Keep mandatory blocks and individual restrictions in force.
 
 For an existing FF policy follow “Changing FF policy” in core/workflow.md. Offer the narrowest effective change when an editable rule blocks requested work. Use one explicit decision per change and carry it through the reviewed update.
 
