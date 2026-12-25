@@ -7,7 +7,7 @@ Review only the requested diff, with enough code around it to follow the behavio
 
 1. **Behavior.** Follow one request that works and one that fails from start to end. Check the result against the ticket, the plan and the specification. Look at errors, old clients, migrations, permissions and personal data, and at the other repositories that depend on this.
 2. **Guesses.** List every behavior the change decides that nobody asked for: a default, a limit, a rounding, an empty case, an order. Each needs a source or a question to the user.
-3. **Tests.** Would each new test fail without the change? Then look at every test the change edited, deleted, skipped or loosened. Show the user the old and the new expectation and why it changed. Never accept one just because the suite is green.
+3. **Tests.** Would each new test fail without the change? For Java, Ruby or TypeScript run `python3 -m scripts.testchanges --repo /absolute/repository` from the FF root. It lists every test that was deleted, skipped or got other checks, and what it could not read. In other languages find them in the diff. Show the user the old and the new expectation and why it changed. Never accept one just because the suite is green.
 4. **Simplicity.** Layers, branches, options and dependencies nobody needs. Names, long functions, repeated code. Load the matching standards with `python3 -m scripts.standards`.
 
 Each finding has a place, what goes wrong and the fix. Separate proof from taste. Drop duplicates.
