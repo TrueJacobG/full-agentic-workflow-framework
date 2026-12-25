@@ -71,11 +71,12 @@ class Report:
     same: int = 0
 
 
-def git(repo: Path, *args: str) -> bytes:
+def git(repo: Path, *args: str, stdin: bytes = b"") -> bytes:
     """Run one reading git command without programs named in the repository's config."""
     return subprocess.run(
         ["git", "--no-pager", "-c", "core.fsmonitor=false", *args],
         cwd=repo,
+        input=stdin,
         check=True,
         capture_output=True,
         timeout=120,
@@ -114,6 +115,24 @@ def relevant(path: str) -> bool:
     )
 
 
+def blobs(repo: Path, hashes: list[str]) -> dict[str, bytes]:
+    """Read many stored files in one call, because each start of git takes time."""
+    wanted = list(dict.fromkeys(hashes))
+    if not wanted:
+        return {}
+    out = git(repo, "cat-file", "--batch", stdin="\n".join(wanted).encode() + b"\n")
+    found, at = {}, 0
+    for name in wanted:
+        end = out.index(b"\n", at)
+        header = out[at:end].decode().split()
+        if len(header) != 3 or header[:2] != [name, "blob"]:
+            raise ValueError(f"git could not read the old file {name}")
+        at = end + 1 + int(header[2])
+        found[name] = out[end + 1 : at]
+        at += 1
+    return found
+
+
 def changes(repo: Path, base: str) -> list[Change]:
     raw = git(
         repo,
@@ -121,7 +140,7 @@ def changes(repo: Path, base: str) -> list[Change]:
         *("--no-textconv", "--ignore-submodules=all", base, "--"),
     )
     parts = iter(raw.decode("utf-8", "surrogateescape").split("\0"))
-    found = []
+    changed: list[tuple[str | None, str | None, str, bytes | None]] = []
     for entry in parts:
         if not entry:
             continue
@@ -134,12 +153,12 @@ def changes(repo: Path, base: str) -> list[Change]:
             after = None
         if not any(path and relevant(path) for path in (before, after)):
             continue
-        old = new = None
-        if before and old_mode in ("100644", "100755"):
-            old = git(repo, "cat-file", "blob", old_hash)
-        if after and new_mode in ("100644", "100755"):
-            new = on_disk(repo / after)
-        found.append(Change(before, after, old, new))
+        stored = before and old_mode in ("100644", "100755")
+        regular = after and new_mode in ("100644", "100755")
+        new = on_disk(repo / after) if after and regular else None
+        changed.append((before, after, old_hash if stored else "", new))
+    contents = blobs(repo, [name for _, _, name, _ in changed if name])
+    found = [Change(b, a, contents.get(name), new) for b, a, name, new in changed]
     listed = git(repo, "ls-files", "--others", "--exclude-standard", "-z")
     for path in listed.decode("utf-8", "surrogateescape").split("\0"):
         if path and relevant(path):
