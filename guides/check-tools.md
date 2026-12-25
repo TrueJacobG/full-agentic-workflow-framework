@@ -38,6 +38,18 @@ Use the project's own coverage when it has one. Otherwise these collect it witho
 
 “No lines with coverage information” means that the changed files are not in the report. That is a gap, not a pass. Check that every changed source file shows up. Run diff-cover in the folder where the tests ran, because the paths in a report start there. When that is a subfolder of the repository, brand-new files that git does not track are left out. For those read the `DA:LINE,0` entries in the report yourself. All five ways were tried on small samples, not on a large project.
 
+**Test changes.** Part of FF and used by [ff-review](../skills/ff-review/SKILL.md). Run `python3 -m scripts.testchanges --repo /absolute/repository` from the FF root. It compares the working files, committed or not, with the point where the branch left origin's main branch. Use `--base NAME` for another base. It only reads files and git, runs no test and needs no network.
+
+| Section | What to do |
+| --- | --- |
+| Deleted, skipped, changed or removed checks | Find the reason in the ticket or the plan. Without one, ask the user. “May check less now” is a hint based on words like `toBeDefined`. |
+| New tests with no check | Often a helper does the checking. Open it and see. |
+| Changed around the tests | A helper, a mock, expected data or a setting can weaken many tests at once. Only names are listed for data files. |
+| No check lost | The input or a mock may have changed, so the same check can prove less. Read the diff. |
+| Not read | A gap. Look at these files yourself. |
+
+It reads text instead of running a compiler. It cannot see a check hidden in a helper, a test skipped by a tag in a build file elsewhere, or a check wrapped in a condition, beyond listing that the code changed. It understands JUnit, TestNG, RSpec, Minitest, Jest, Vitest, Playwright and Node's test runner. Kotlin, Cucumber and others are listed as not read. Long sections stop at 30 entries and say so. Add `--all` to see the rest.
+
 **Squawk.** It reads SQL only, and only for Postgres. For MySQL or MariaDB check by hand whether each step locks the table or copies it, and how large the table is. For Rails, Liquibase or an ORM get the SQL through the project's own preview command or from the log of a disposable database. Never connect to a shared database. Pass only new migrations and set --pg-version to the project's version. The excluded rules are style preferences. Add --assume-in-transaction when the migration tool wraps each file in a transaction. Check a finding against table size before changing the migration. An index on a table created in the same change is safe.
 
 **Schemathesis.** Target only a server you started on localhost with disposable data. Never target staging, production or a server connected to live services. Keep GET only unless the database is disposable and writes cannot send email, payments or messages. Limit the paths to changed routes. The GET filter still lets it probe unusual methods such as QUERY, so it does not replace a disposable database. Run the real migrations on that database, since a fake one hides broken queries. Put a test login in schemathesis.toml in the run directory, never on the command line. Group failures by cause before reporting them. Run it from a new temporary directory because it saves responses in .schemathesis. Delete that directory afterwards and keep response data out of reports.

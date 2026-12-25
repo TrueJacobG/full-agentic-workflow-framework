@@ -74,7 +74,7 @@ There are eight skills. Everything else is a short page that loads only when a s
 | [ff-investigate](skills/ff-investigate/SKILL.md) | A bug, a slow page or a failed build |
 | [ff-plan](skills/ff-plan/SKILL.md) | A plan, with questions until nothing important is open |
 | [ff-check](skills/ff-check/SKILL.md) | Local tools on changed code |
-| [ff-review](skills/ff-review/SKILL.md) | Behavior, guesses, changed tests, simplicity |
+| [ff-review](skills/ff-review/SKILL.md) | Behavior, guesses, a list of deleted, skipped or loosened tests, simplicity |
 | [ff-pr](skills/ff-pr/SKILL.md) | Commit and PR text, then CI failures and comments |
 | [ff-notes](skills/ff-notes/SKILL.md) | Notes that let another session or tool continue |
 | [ff-setup](skills/ff-setup/SKILL.md) | FF itself: settings, integrations, updates, repairs |
