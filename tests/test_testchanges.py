@@ -4,7 +4,8 @@ from pathlib import Path
 
 import pytest
 
-from scripts.testchanges import clip, examine
+from scripts import testchanges
+from scripts.testchanges import blobs, clip, examine
 from scripts.testreader import read
 
 CLEAN = "No existing test was deleted, skipped or loosened."
@@ -601,3 +602,28 @@ def test_given_a_staged_rename_and_snapshots_then_they_are_compared(repo: Path) 
     assert f"was in {path}" not in section(result, "Deleted")
     assert section(result, "Changed or removed checks: 1")
     assert "price.test.tsx.snap, expected data" in result
+
+
+def test_given_many_old_files_then_git_reads_them_in_one_call(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    same = 'it("a", () => { expect(1).toBe(1); });'
+    before = {f"{i}.test.ts": same + "\n" * (i % 3) for i in range(6)}
+    before["empty.test.ts"] = ""
+    calls: list[str] = []
+
+    report(repo, before, dict.fromkeys(before))
+    original = testchanges.git
+
+    def counted(folder: Path, *args: str, stdin: bytes = b"") -> bytes:
+        calls.append(args[0])
+        return original(folder, *args, stdin=stdin)
+
+    monkeypatch.setattr(testchanges, "git", counted)
+    assert section(examine(repo), "Deleted tests: 6")
+    assert calls.count("cat-file") == 1
+
+
+def test_given_a_missing_old_file_then_it_stops(repo: Path) -> None:
+    with pytest.raises(ValueError, match="could not read the old file"):
+        blobs(repo, ["1" * 40])
