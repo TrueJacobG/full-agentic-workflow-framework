@@ -24,7 +24,7 @@ List every folder AI must not read, such as `SECRET` in a vault, under `private`
 
 A service set to block under `slack`, `google` or `vault` is refused through its MCP server, its web address and its program. See [off limits](../integrations/catalog.md#off-limits). Commands that print a password from the macOS Keychain are always refused.
 
-A tool name that is only a word, as in `grep docker` or `which git`, does not count as running that tool. `git -c` is accepted only for settings that change printing, the protocol version or the commit author.
+A tool name that is only a word, as in `grep docker` or `which git`, does not count as running that tool. Neither does a path to an existing folder with a tool's name, as in `python3 write.py flows/maestro`, when the command stands alone. `git -c` is accepted only for settings that change printing, the protocol version or the commit author.
 
 The hook also denies changes to core.hooksPath and other config keys that run programs, HUSKY=0, GIT_DIR, GIT_WORK_TREE and GIT_CONFIG variables on commit or push, git options that run a program, combined short forms of the no-verify flag, unreadable patches, and lint directives written through the shell. Searching for them with grep or rg is allowed. Edit rules under permissions.ask in a project's .claude/settings.json ask on Claude, Copilot and Antigravity and deny on Codex.
 

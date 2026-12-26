@@ -908,6 +908,22 @@ def only_names_tools(tokens: list[str], shell: Shell) -> bool:
     )
 
 
+def names_folder(word: str, shell: Shell) -> bool:
+    """Whether a word is an existing folder, which no shell can run as a program.
+
+    Only in a command that stands alone: an earlier one could swap the folder for
+    a program before this one runs.
+    """
+    return (
+        "/" in word
+        and not shell.compound
+        and shell.sure
+        and shell.tracked
+        and not UNRESOLVED_DIRECTORY.search(word)
+        and (shell.cwd / word).is_dir()
+    )
+
+
 def action(tokens: list[str], shell: Shell) -> str:
     policy = shell.policy
     if only_names_tools(tokens, shell):
@@ -916,6 +932,8 @@ def action(tokens: list[str], shell: Shell) -> str:
     if len(tokens) == 6 and tokens[:5] == POLICY_READ:
         return "allow"
     for i, word in enumerate(tokens):
+        if names_folder(word, shell):
+            continue
         name = Path(word).name
         args = tokens[i + 1 :]
         if name == "git":
