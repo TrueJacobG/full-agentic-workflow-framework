@@ -217,3 +217,27 @@ def test_given_a_refused_secret_then_the_reason_does_not_repeat_its_path(
 ) -> None:
     _, text = ask_guard("cat {home}/work/private/diary", tmp_path, AUTONOMOUS)
     assert "diary" not in text
+
+
+@pytest.mark.parametrize("mode", [AUTONOMOUS, WORK], ids=["autonomous", "work"])
+@pytest.mark.parametrize(
+    ("command", "decision"),
+    [
+        ("python3 write.py flows/maestro", "allow"),
+        ("python3 write.py {home}/work/repo/flows/maestro", "allow"),
+        ("python3 write.py flows/maestro && ls", "deny"),
+        ("python3 write.py missing/maestro", "deny"),
+        ("flows/maestro maestro wipe", "deny"),
+        ("env bin/maestro wipe", "deny"),
+        ("maestro wipe", "deny"),
+        ("env flows/maestro git clean -fdx", "deny"),
+    ],
+)
+def test_given_a_folder_named_like_a_tool_then_only_the_folder_is_allowed(
+    command: str, decision: str, mode: dict[str, str], tmp_path: Path
+) -> None:
+    repo = tmp_path / "work" / "repo"
+    (repo / "flows" / "maestro").mkdir(parents=True)
+    (repo / "bin").mkdir()
+    (repo / "bin" / "maestro").write_text("")
+    assert ask_guard(command, tmp_path, mode)[0] == decision
