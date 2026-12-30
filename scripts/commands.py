@@ -35,6 +35,13 @@ STAGE_ALL_FLAGS = {"--all", "--update", "--renormalize"}
 STAGE_ALL_BUNDLE = re.compile(r"-[a-zA-Z]*[Au][a-zA-Z]*")
 COMMIT_ALL_BUNDLE = re.compile(r"-[a-zA-Z]*a[a-zA-Z]*")
 WILDCARD_ONLY = re.compile(r"[*?.\[\]/]+")
+WRANGLER_LOCAL_OPS = (
+    ["d1", "migrations", "apply"],
+    ["d1", "migrations", "list"],
+    ["r2", "object", "put"],
+    ["r2", "object", "get"],
+    ["r2", "object", "delete"],
+)
 REMOTE_CHANGES = (
     ["add"],
     ["set-url"],
@@ -1011,7 +1018,10 @@ def action(tokens: list[str], shell: Shell) -> str:
             "obsidian": "obsidian",
             "playwright": "playwright",
         }.get(name)
-        if name == "wrangler" and args[:1] == ["dev"]:
+        if name == "wrangler" and (
+            args[:1] == ["dev"]
+            or (args[:3] in WRANGLER_LOCAL_OPS and "--local" in args)
+        ):
             if any(
                 arg.partition("=")[0] in {"--remote", "-r", "--live-reload-remote"}
                 for arg in args
